@@ -1,4 +1,4 @@
-﻿# 契约哨兵 ClauseGuard
+# 契约哨兵 ClauseGuard
 
 > 签约前先过一遍的 AI 合同审查 —— 不是「帮你读合同」，而是「在签字前告诉你哪一条会让你赔钱」。
 
@@ -169,13 +169,20 @@ cd clauseguard
 cp .env.example .env      # Windows: copy .env.example .env
 # 编辑 .env，填入 CLAUSEGUARD_API_KEY（DeepSeek）与 CLAUSEGUARD_VISION_API_KEY（智谱）
 
-# 2. 构建前端（只需一次，产物在 web/dist）
+# 2. 构建前端（只需一次，产物在 web/dist；仓库已包含构建产物，可跳过）
 npm --prefix web install
 npm --prefix web run build
 
 # 3. 启动（前端与 API 同端口）
 python server/app.py
 # 打开 http://localhost:8000
+```
+
+**Windows 一键启动 / 自检**
+
+```powershell
+.\scripts\start.ps1        # 自动找 Python、生成 .env、启动并打开浏览器
+.\scripts\diagnose.ps1     # 演示前自检：Python / Key / 服务 / 审查 / 协商函
 ```
 
 ### 方式二：开发模式（前后端分离，热更新）

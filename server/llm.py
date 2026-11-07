@@ -194,20 +194,27 @@ def vision_extract(data_uri: str) -> str:
     cfg = config()
     if not cfg["vision_api_key"]:
         raise RuntimeError("未配置 CLAUSEGUARD_VISION_API_KEY")
-    data = _post(
-        f"{cfg['vision_base_url']}/chat/completions",
-        cfg["vision_api_key"],
-        {
-            "model": cfg["vision_model"],
-            "messages": [{
-                "role": "user",
-                "content": [
-                    {"type": "image_url", "image_url": {"url": data_uri}},
-                    {"type": "text", "text": VISION_PROMPT},
-                ],
-            }],
-            "temperature": 0.05,
-        },
-        timeout=VISION_TIMEOUT,
-    )
-    return data["choices"][0]["message"]["content"].strip()
+    payload = {
+        "model": cfg["vision_model"],
+        "messages": [{
+            "role": "user",
+            "content": [
+                {"type": "image_url", "image_url": {"url": data_uri}},
+                {"type": "text", "text": VISION_PROMPT},
+            ],
+        }],
+        "temperature": 0.05,
+    }
+    last_error: Exception | None = None
+    for attempt in (1, 2):           # 视觉请求体积大，网络抖动时重试一次
+        try:
+            data = _post(f"{cfg['vision_base_url']}/chat/completions",
+                         cfg["vision_api_key"], payload, timeout=VISION_TIMEOUT)
+            return data["choices"][0]["message"]["content"].strip()
+        except urllib.error.HTTPError:
+            raise                    # 4xx/5xx 直接抛出，由上层映射为可读提示
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            last_error = exc
+            if attempt == 1:
+                continue
+    raise RuntimeError(f"视觉模型网络不可达：{type(last_error).__name__}") from last_error

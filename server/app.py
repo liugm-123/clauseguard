@@ -231,7 +231,18 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"error": "需要 data:image/...;base64 格式的图片"}, 400)
         if len(image) > 14 * 1024 * 1024:
             return self.send_json({"error": "图片过大，请压缩后重试（上限 10MB）"}, 400)
-        text = llm.vision_extract(image)
+        try:
+            text = llm.vision_extract(image)
+        except Exception as exc:
+            # 外部模型故障与参数错误分开返回，前端才能给出可操作的提示
+            message = str(exc)
+            if "401" in message or "鉴权" in message or "身份验证" in message:
+                return self.send_json({"error": "视觉模型鉴权失败（401）：请检查 CLAUSEGUARD_VISION_API_KEY 是否有效或已过期"}, 502)
+            if "429" in message:
+                return self.send_json({"error": "视觉模型额度不足或请求过于频繁（429），请稍后重试"}, 502)
+            if "网络" in message:
+                return self.send_json({"error": "无法连接视觉模型服务：请检查网络、代理或 CLAUSEGUARD_VISION_BASE_URL"}, 502)
+            return self.send_json({"error": f"视觉模型调用失败：{type(exc).__name__}（{message[:120]}）"}, 502)
         if "NOT_A_CONTRACT" in text:
             return self.send_json({"error": "未识别到合同内容，请上传清晰的合同照片"}, 400)
         return self.send_json({"text": text, "chars": len(text)})
