@@ -7,6 +7,7 @@
 [![Backend](https://img.shields.io/badge/backend-Python%203.10%2B%20%E9%9B%B6%E4%BE%9D%E8%B5%96-4ecb8f)](./server)
 [![Tests](https://img.shields.io/badge/tests-55%20passed-4ecb8f)](./server/tests)
 [![License](https://img.shields.io/badge/license-MIT-informational)](./LICENSE)
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/liugm-123/clauseguard)
 
 面向大学生的合同风险审查 Web 应用，覆盖**房屋租赁、实习协议、三方就业协议、培训贷合同**四类高频陷阱场景：
 逐条标出风险 → 给出真实法条依据 → 生成可直接发给对方的协商话术 → 一键导出书面协商函。
@@ -289,9 +290,10 @@ clauseguard/
 │   ├── mcp_server.py           # MCP Server（stdio / JSON-RPC 2.0）
 │   ├── data/                   # 法条库、示例合同、示范文本
 │   └── tests/                  # 55 个单元与接口测试
-├── docs/                       # 技术文档（PDF）、答辩材料、截图
+├── docs/                       # 技术文档（PDF/HTML）、答辩材料、截图、部署说明
 ├── scripts/                    # 一键推送 GitHub 等运维脚本
-├── Dockerfile
+├── Dockerfile                  # 两阶段构建：node 构建前端 → python 托管
+├── render.yaml                 # Render Blueprint（GitHub → 公网）
 ├── .env.example
 └── README.md
 ```
@@ -315,14 +317,31 @@ clauseguard/
 
 - 技术文档（PDF，≤30 页）：[`docs/技术文档.pdf`](docs/技术文档.pdf)
 - 演示视频（MP4，5~8 分钟，1080p）：见赛事提交材料
-- 在线演示：部署后可填写地址
+- 在线演示：见下方「十二、在线部署」，部署完成后把地址填在此处
+- 部署步骤：[`docs/部署上线.md`](docs/部署上线.md)
 
 ---
 
-## 十二、免责声明
+## 十二、在线部署
+
+> GitHub Pages 只能托管静态文件，跑不了 `server/app.py` 的 `/api` 接口；因此用 **GitHub 存代码 + Render 跑容器**：仓库根目录的 `render.yaml` 已声明好服务，`Dockerfile` 两阶段构建（node 构建前端 → python 托管前端与 API）。
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/liugm-123/clauseguard)
+
+1. 打开上面的一键部署链接（或 Render 控制台 → New → Blueprint → 选本仓库）；
+2. 确认 `clauseguard` 服务（Docker / Free / Singapore）→ **Apply**；
+3. 构建 3~6 分钟后得到 `https://clauseguard-xxxx.onrender.com`；
+4. 访问 `/api/health` 返回 `ok: true` 即部署成功；
+5. 想要真实 AI 能力，到 **Environment** 里补 `CLAUSEGUARD_API_KEY` / `CLAUSEGUARD_VISION_API_KEY`（不配则自动降级为规则引擎，功能仍可完整演示）。
+
+免费实例 15 分钟无请求会休眠，冷启动约 30~60 秒；详细步骤与排错见 [`docs/部署上线.md`](docs/部署上线.md)。
+
+---
+
+## 十三、免责声明
 
 本作品输出由 AI 生成，仅供参考，**不构成法律意见**。重大合同请咨询执业律师，或拨打公共法律服务热线 **12348**。应用不采集、不上传用户合同以外的个人信息；日志中的手机号、证件号、银行卡号会被自动脱敏。
 
-## 十三、License
+## 十四、License
 
 [MIT](./LICENSE) © 2026 广西师范大学 · 刘建宇、欧宗成

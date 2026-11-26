@@ -1,0 +1,26 @@
+# Render Blueprint —— 让 ClauseGuard 以「一个容器」的形式跑在公网上。
+#
+# 用法：Render Dashboard → New → Blueprint → 选择本仓库 → Apply。
+# 或直接打开一键部署链接：
+#   https://render.com/deploy?repo=https://github.com/liugm-123/clauseguard
+#
+# 免费实例（plan: free）的限制：
+#   · 15 分钟无请求自动休眠，下一个请求约 30~60 秒冷启动；
+#   · 每月 750 实例小时；实例重启后本地文件全部丢失（本项目不落盘，无影响）。
+#
+# 密钥不写在这里：部署后在 Dashboard → Environment 里补
+# CLAUSEGUARD_API_KEY / CLAUSEGUARD_VISION_API_KEY 即可（不配也能跑，降级为规则引擎）。
+
+services:
+  - type: web
+    name: clauseguard
+    runtime: docker
+    plan: free
+    region: singapore          # 距国内最近；可选 oregon / ohio / virginia / frankfurt
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true           # 每次 push 到 main 自动重新部署
+    envVars:
+      - key: HOST
+        value: 0.0.0.0         # 容器内必须监听全网卡，否则 Render 健康检查不通
+      # PORT 由 Render 自动注入（默认 10000），Dockerfile 里的 8000 会被覆盖
