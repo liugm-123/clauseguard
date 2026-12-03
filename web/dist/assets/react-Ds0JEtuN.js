@@ -1,4 +1,4 @@
-import{r as _a}from"./icons-BcJWKeM5.js";var Co={exports:{}},ve={},xo={exports:{}},_o={};/**
+import{r as _a}from"./icons-BjTRNV3d.js";var Co={exports:{}},ve={},xo={exports:{}},_o={};/**
  * @license React
  * scheduler.production.min.js
  *
