@@ -1,4 +1,4 @@
-﻿# ---------- 环境变量 / 密钥 ----------
+# ---------- 环境变量 / 密钥 ----------
 .env
 .env.*
 !.env.example
@@ -31,3 +31,5 @@ desktop.ini
 # ---------- 产出物 ----------
 docs/images/*.tmp.png
 *.zip
+web/.tmp/
+web/coverage/

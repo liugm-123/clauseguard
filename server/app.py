@@ -16,10 +16,14 @@
 """
 from __future__ import annotations
 
+import gzip
 import json
 import os
 import sys
+import threading
+import time
 
+from collections import defaultdict, deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
@@ -55,7 +59,69 @@ SAMPLE_NAMES = {
     "rental_toxic": "房屋租赁合同（陷阱示例）",
     "internship_toxic": "实习协议（无薪 / 工伤免责）",
     "training_loan_toxic": "培训班协议（培训贷示例）",
+    "tripartite_toxic": "三方就业协议（违约金 / 空白条款）",
 }
+
+# 可压缩的静态类型（SSE 与图片不参与）
+COMPRESSIBLE = {".html", ".js", ".mjs", ".css", ".svg", ".json", ".txt", ".md", ".map"}
+MIN_GZIP_BYTES = 1024
+
+# 静态文件缓存：绝对路径 -> (mtime, 原始内容, gzip 内容)
+_STATIC_CACHE: dict[str, tuple[float, bytes, bytes | None]] = {}
+_STATIC_LOCK = threading.Lock()
+
+# 按来源 IP 的滑动窗口限流，避免公网部署后被刷爆模型额度
+RATE_WINDOW_SECONDS = 60.0
+RATE_LIMIT = max(0, int(os.environ.get("CLAUSEGUARD_RATE_LIMIT", "60")))
+_RATE_HITS: dict[str, deque[float]] = defaultdict(deque)
+_RATE_LOCK = threading.Lock()
+
+
+def client_ip(handler) -> str:
+    forwarded = handler.headers.get("X-Forwarded-For") or ""
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    return handler.client_address[0]
+
+
+def rate_limited(handler) -> bool:
+    """返回 True 表示超出窗口限额。设为 0 可关闭限流。"""
+    if RATE_LIMIT <= 0:
+        return False
+    now = time.monotonic()
+    key = client_ip(handler)
+    with _RATE_LOCK:
+        hits = _RATE_HITS[key]
+        while hits and now - hits[0] > RATE_WINDOW_SECONDS:
+            hits.popleft()
+        if len(hits) >= RATE_LIMIT:
+            return True
+        hits.append(now)
+        if len(_RATE_HITS) > 4096:
+            for stale in [k for k, v in _RATE_HITS.items() if not v]:
+                _RATE_HITS.pop(stale, None)
+    return False
+
+
+def load_static(path: str) -> tuple[bytes, bytes | None]:
+    """读取静态文件，按 mtime 缓存，并预压缩 gzip。"""
+    mtime = os.path.getmtime(path)
+    with _STATIC_LOCK:
+        cached = _STATIC_CACHE.get(path)
+        if cached and cached[0] == mtime:
+            return cached[1], cached[2]
+    with open(path, "rb") as handle:
+        raw = handle.read()
+    ext = os.path.splitext(path)[1].lower()
+    gz = gzip.compress(raw, 6) if ext in COMPRESSIBLE and len(raw) >= MIN_GZIP_BYTES else None
+    with _STATIC_LOCK:
+        _STATIC_CACHE[path] = (mtime, raw, gz)
+    return raw, gz
+
+
+def cors_origins() -> list[str]:
+    raw = os.environ.get("CLAUSEGUARD_CORS_ORIGINS", "")
+    return [item.strip().rstrip("/") for item in raw.split(",") if item.strip()]
 
 
 def _read_json(handler) -> dict:
@@ -69,33 +135,69 @@ class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.0"   # 关闭长连接，SSE 依靠连接结束自然收尾
 
     # -- 基础响应 ---------------------------------------------------------- #
-    def _cors(self):
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+    def _security_headers(self):
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "SAMEORIGIN")
+        self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
 
-    def send_json(self, data, status: int = 200):
+    def _cors(self):
+        """默认同源；只有显式配置 CLAUSEGUARD_CORS_ORIGINS 时才放行跨域。"""
+        origin = (self.headers.get("Origin") or "").rstrip("/")
+        allowed = cors_origins()
+        if origin and (origin in allowed or "*" in allowed):
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+
+    def send_json(self, data, status: int = 200, headers: dict | None = None):
         payload = json.dumps(data, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(payload)))
         self.send_header("Cache-Control", "no-store")
+        for key, value in (headers or {}).items():
+            self.send_header(key, value)
+        self._security_headers()
         self._cors()
+        self.end_headers()
+        self.wfile.write(payload)
+
+    def send_not_found(self):
+        payload = b"404 Not Found"
+        self.send_response(404)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Content-Length", str(len(payload)))
+        self.send_header("Cache-Control", "no-store")
+        self._security_headers()
         self.end_headers()
         self.wfile.write(payload)
 
     def send_file(self, path: str):
         ext = os.path.splitext(path)[1].lower()
-        with open(path, "rb") as f:
-            data = f.read()
+        raw, gz = load_static(path)
+        accepts_gzip = "gzip" in (self.headers.get("Accept-Encoding") or "").lower()
+        body = gz if (gz is not None and accepts_gzip) else raw
         self.send_response(200)
         self.send_header("Content-Type", MIME.get(ext, "application/octet-stream"))
-        self.send_header("Content-Length", str(len(data)))
-        if ext in (".js", ".css", ".woff2", ".png", ".jpg", ".svg"):
-            self.send_header("Cache-Control", "public, max-age=31536000, immutable")
+        self.send_header("Content-Length", str(len(body)))
+        if body is gz:
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Vary", "Accept-Encoding")
+        self.send_header("Cache-Control", self._cache_policy(path, ext))
+        self._security_headers()
         self._cors()
         self.end_headers()
-        self.wfile.write(data)
+        self.wfile.write(body)
+
+    @staticmethod
+    def _cache_policy(path: str, ext: str) -> str:
+        if ext == ".html":
+            # 入口必须每次回源校验，否则发版后旧 HTML 会引用已删除的 hash 资源
+            return "no-cache"
+        if f"{os.sep}assets{os.sep}" in path:
+            return "public, max-age=31536000, immutable"
+        return "public, max-age=86400"
 
     # -- SSE --------------------------------------------------------------- #
     def start_sse(self):
@@ -150,7 +252,10 @@ class Handler(BaseHTTPRequestHandler):
             candidate = os.path.abspath(os.path.join(root, rel))
             if candidate.startswith(root) and os.path.isfile(candidate):
                 return self.send_file(candidate)
-        # SPA 回退
+        # 带扩展名的是静态资源，缺失就返回 404，避免把 HTML 当成 JS 回给浏览器
+        if os.path.splitext(rel)[1]:
+            return self.send_not_found()
+        # 无扩展名的路径按 SPA 路由处理
         index = os.path.join(DIST, "index.html")
         if os.path.isfile(index):
             return self.send_file(index)
@@ -158,6 +263,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlparse(self.path).path
+        if rate_limited(self):
+            return self.send_json(
+                {"error": "请求过于频繁，请稍后再试", "code": "rate_limited"},
+                429,
+                {"Retry-After": str(int(RATE_WINDOW_SECONDS))},
+            )
         try:
             body = _read_json(self)
         except (json.JSONDecodeError, UnicodeDecodeError):

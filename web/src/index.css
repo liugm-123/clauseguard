@@ -45,7 +45,9 @@ body {
 }
 
 .editorial-title {
-  font-family: 'Noto Serif SC', 'Songti SC', SimSun, serif;
+  /* 不加载网络字体：按平台已有的中文衬线字体回退，避免声明一个永远不会命中的字体 */
+  font-family: 'Source Han Serif SC', 'Noto Serif CJK SC', 'Songti SC', 'STSong', SimSun, serif;
+  font-synthesis: weight;
 }
 
 .sample-tab {

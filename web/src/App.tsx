@@ -11,6 +11,7 @@ import { RightPane } from '@/components/RightPane'
 import { ReviewGuide } from '@/components/ReviewGuide'
 import { ReportExportButton } from '@/components/ReportExportButton'
 import { Welcome } from '@/components/Welcome'
+import { getSample } from '@/lib/api'
 import type { RiskLevel } from '@/lib/types'
 import { useReviewStore } from '@/store/reviewStore'
 import { useToast } from '@/store/toastStore'
@@ -21,17 +22,25 @@ const isWorkspaceLocation = () => new URLSearchParams(window.location.search).ge
 
 function Toast() {
   const { message, tone, visible, hide } = useToast()
-  if (!message) return null
   return (
     <div
-      className={clsx(
-        'fixed bottom-14 left-1/2 z-[60] flex -translate-x-1/2 items-center gap-2 rounded-lg px-4 py-2.5 text-[13px] shadow-xl transition-all duration-300',
-        tone === 'error' ? 'bg-risk-high text-white' : tone === 'success' ? 'bg-risk-low text-[#04220f]' : 'bg-accent text-white',
-        visible ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-2 opacity-0',
-      )}
-      onClick={hide}
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
+      className="pointer-events-none fixed inset-x-0 bottom-14 z-[60] flex justify-center px-4"
     >
-      {message}
+      {message && (
+        <div
+          className={clsx(
+            'flex items-center gap-2 rounded-lg px-4 py-2.5 text-center text-[13px] shadow-xl transition-all duration-300',
+            visible ? 'pointer-events-auto translate-y-0 opacity-100' : 'pointer-events-none translate-y-2 opacity-0',
+            tone === 'error' ? 'bg-risk-high text-white' : tone === 'success' ? 'bg-risk-low text-[#04220f]' : 'bg-accent text-white',
+          )}
+          onClick={hide}
+        >
+          {message}
+        </div>
+      )}
     </div>
   )
 }
@@ -64,6 +73,8 @@ export default function App() {
   const [letterOpen, setLetterOpen] = useState(false)
   const [mobileTab, setMobileTab] = useState<MobileTab>('finding')
   const [toolsOpen, setToolsOpen] = useState(false)
+  const [demoLoading, setDemoLoading] = useState(false)
+  const slow = useReviewStore((s) => s.slow)
   const [scriptRequest, setScriptRequest] = useState(0)
   const [clauseRequest, setClauseRequest] = useState(0)
   const [panelFocus, setPanelFocus] = useState<{ id: string } | null>(null)
@@ -132,13 +143,24 @@ export default function App() {
     navigate(workspace)
   }
 
-  const startDemo = (sample: string) => {
+  const startDemo = async (sampleId: string, fallback: string) => {
     const state = useReviewStore.getState()
-    if (state.phase === 'reviewing' || (state.text.trim() && !window.confirm('审查示例会替换工作台中的合同及报告，继续吗？'))) return
+    if (state.phase === 'reviewing' || demoLoading) return
+    if (state.text.trim() && !window.confirm('审查示例会替换工作台中的合同及报告，继续吗？')) return
+    setDemoLoading(true)
+    let text = fallback
+    try {
+      text = await getSample(sampleId)
+    } catch {
+      /* 服务不可用时退回内置短示例，至少能演示界面 */
+    } finally {
+      setDemoLoading(false)
+    }
     demoStarted.current = true
     navigate(true)
-    state.setText(sample)
-    void state.runReview()
+    const current = useReviewStore.getState()
+    current.setText(text)
+    void current.runReview()
   }
 
   useEffect(() => {
@@ -162,7 +184,7 @@ export default function App() {
     finding.risk_level === level && result.clauses.some((clause) => clause.index === finding.clause_index),
   )).find((finding) => finding !== undefined)
 
-  if (!inWorkspace) return <Welcome onEnter={(event) => followPageLink(event, true)} onDemoStart={startDemo} demoDisabled={phase === 'reviewing'} />
+  if (!inWorkspace) return <Welcome onEnter={(event) => followPageLink(event, true)} onDemoStart={startDemo} demoDisabled={phase === 'reviewing' || demoLoading} demoLoading={demoLoading} />
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-[1560px] flex-col">
@@ -210,6 +232,11 @@ export default function App() {
         </section>
       )}
       {phase === 'reviewing' && <PipelineBar />}
+      {phase === 'reviewing' && slow && (
+        <p role="status" className="mx-4 mt-3 rounded-lg border border-risk-medium/40 bg-risk-medium/[0.08] px-3 py-2 text-xs leading-5 text-risk-medium md:mx-6">
+          等待时间较长：免费托管对单次请求约有 60 秒上限，AI 审查可能被中断。可取消后改用规则审查（不调用外部模型）。
+        </p>
+      )}
 
       {showWorkspace && <>
       <div className="flex items-center gap-1 px-4 pt-3 lg:hidden">

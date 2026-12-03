@@ -2,30 +2,49 @@ import type { Clause, Finding, ReviewResult, Sample, Step, ToolCall } from './ty
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' }
 
+function statusMessage(status: number): string {
+  if (status === 429) return '请求太频繁了，请等一分钟再试'
+  if (status === 502 || status === 503 || status === 504) {
+    return '服务正在启动或繁忙（免费实例冷启动约 20~60 秒），请稍后重试'
+  }
+  if (status === 413) return '内容超出长度限制，请拆分后再试'
+  return `请求失败（HTTP ${status}）`
+}
+
+/** 统一处理网络层错误：fetch 直接抛 TypeError 时给出可操作的中文提示。 */
+async function request(input: string, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(input, init)
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') throw err
+    throw new Error('无法连接审查服务：请确认服务已启动；免费托管实例冷启动约 20~60 秒，请稍后重试')
+  }
+}
+
 async function readError(res: Response): Promise<string> {
   try {
     const data = (await res.json()) as { error?: string }
-    return data.error || `请求失败（HTTP ${res.status}）`
+    return data.error || statusMessage(res.status)
   } catch {
-    return `请求失败（HTTP ${res.status}）`
+    return statusMessage(res.status)
   }
 }
 
 export async function getSamples(): Promise<Sample[]> {
-  const res = await fetch('/api/samples')
+  const res = await request('/api/samples')
   if (!res.ok) throw new Error(await readError(res))
   return (await res.json()) as Sample[]
 }
 
 export async function getSample(name: string, signal?: AbortSignal): Promise<string> {
-  const res = await fetch(`/api/sample?name=${encodeURIComponent(name)}`, { signal })
+  const res = await request(`/api/sample?name=${encodeURIComponent(name)}`, { signal })
   if (!res.ok) throw new Error(await readError(res))
   const data = (await res.json()) as { text: string }
   return data.text
 }
 
 export async function visionExtract(image: string): Promise<string> {
-  const res = await fetch('/api/vision_extract', {
+  const res = await request('/api/vision_extract', {
     method: 'POST',
     headers: JSON_HEADERS,
     body: JSON.stringify({ image }),
@@ -41,7 +60,7 @@ export interface ToolResult {
 }
 
 export async function callTool(name: string, args: Record<string, unknown>) {
-  const res = await fetch(`/api/tools/${name}`, {
+  const res = await request(`/api/tools/${name}`, {
     method: 'POST',
     headers: JSON_HEADERS,
     body: JSON.stringify(args),
@@ -71,7 +90,7 @@ async function consumeSse(
   interrupted: string,
   signal?: AbortSignal,
 ) {
-  const res = await fetch(url, {
+  const res = await request(url, {
     method: 'POST',
     headers: JSON_HEADERS,
     body: JSON.stringify(body),

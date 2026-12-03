@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import clsx from 'clsx'
 import { BookOpen, Braces, Check, ShieldAlert, Sparkles } from 'lucide-react'
 import { useReviewStore } from '@/store/reviewStore'
@@ -137,7 +137,9 @@ export function FindingPane({ onShowTools, onShowClause, visibleOnMobile }: { on
   const phase = useReviewStore((s) => s.phase)
   const streaming = useReviewStore((s) => s.streaming)
   const [riskFilter, setRiskFilter] = useState<RiskFilter>('all')
-  const [checkedClauses, setCheckedClauses] = useState<Set<number>>(() => new Set())
+  const storedChecked = useReviewStore((s) => s.checked)
+  const toggleStoredChecked = useReviewStore((s) => s.toggleChecked)
+  const checkedClauses = useMemo(() => new Set(storedChecked), [storedChecked])
   const [uncheckedOnly, setUncheckedOnly] = useState(false)
   const uncheckedToggle = useRef<HTMLButtonElement>(null)
 
@@ -146,18 +148,12 @@ export function FindingPane({ onShowTools, onShowClause, visibleOnMobile }: { on
   }, [phase])
 
   useEffect(() => {
-    setCheckedClauses(new Set())
     setUncheckedOnly(false)
   }, [result])
 
   const toggleChecked = (index: number) => {
     if (uncheckedOnly && !checkedClauses.has(index)) uncheckedToggle.current?.focus({ preventScroll: true })
-    setCheckedClauses((previous) => {
-      const next = new Set(previous)
-      if (next.has(index)) next.delete(index)
-      else next.add(index)
-      return next
-    })
+    toggleStoredChecked(index)
   }
 
   const visibleFindings = findings

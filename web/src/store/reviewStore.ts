@@ -14,17 +14,33 @@ interface ReviewState {
   findings: Finding[]
   result: ReviewResult | null
   selected: number | null
+  /** 人工核对过的条款序号（只影响清单，不影响风险等级） */
+  checked: number[]
   /** 已完成事件的时间戳，用于进度动画 */
   streaming: boolean
+  /** 长时间没有收到任何事件时给出提示（免费托管有 60 秒请求上限） */
+  slow: boolean
   setText: (text: string) => void
   loadSamples: () => Promise<void>
   loadSample: (id: string) => Promise<void>
   runReview: (options?: ReviewOptions) => Promise<void>
   select: (clauseIndex: number | null) => void
+  toggleChecked: (clauseIndex: number) => void
   reset: () => void
 }
 
-const emptyReview = (): Pick<ReviewState, 'phase' | 'error' | 'steps' | 'tools' | 'clauses' | 'findings' | 'result' | 'selected' | 'streaming'> => ({
+const SESSION_KEY = 'clauseguard.session.v1'
+const SESSION_LIMIT = 1_200_000
+const SLOW_AFTER_MS = 45_000
+
+interface SavedSession {
+  version: 1
+  text: string
+  result: ReviewResult
+  checked: number[]
+}
+
+const emptyReview = (): Pick<ReviewState, 'phase' | 'error' | 'steps' | 'tools' | 'clauses' | 'findings' | 'result' | 'selected' | 'checked' | 'streaming' | 'slow'> => ({
   phase: 'idle',
   error: null,
   steps: [],
@@ -33,8 +49,56 @@ const emptyReview = (): Pick<ReviewState, 'phase' | 'error' | 'steps' | 'tools' 
   findings: [],
   result: null,
   selected: null,
+  checked: [],
   streaming: false,
+  slow: false,
 })
+
+function readSession(): SavedSession | null {
+  try {
+    if (typeof localStorage === 'undefined') return null
+    const raw = localStorage.getItem(SESSION_KEY)
+    if (!raw) return null
+    const data = JSON.parse(raw) as Partial<SavedSession> | null
+    if (data?.version !== 1 || typeof data.text !== 'string' || !data.text.trim() || !data.result) return null
+    return {
+      version: 1,
+      text: data.text,
+      result: data.result,
+      checked: Array.isArray(data.checked) ? data.checked.filter((item): item is number => typeof item === 'number') : [],
+    }
+  } catch {
+    return null
+  }
+}
+
+function writeSession(state: Pick<ReviewState, 'text' | 'result' | 'checked'>) {
+  try {
+    if (typeof localStorage === 'undefined') return
+    if (!state.result) {
+      localStorage.removeItem(SESSION_KEY)
+      return
+    }
+    const payload = JSON.stringify({ version: 1, text: state.text, result: state.result, checked: state.checked })
+    if (payload.length > SESSION_LIMIT) {
+      localStorage.removeItem(SESSION_KEY)
+      return
+    }
+    localStorage.setItem(SESSION_KEY, payload)
+  } catch {
+    /* 隐私模式或配额不足时静默失败，不影响主流程 */
+  }
+}
+
+function clearSession() {
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.removeItem(SESSION_KEY)
+  } catch {
+    /* ignore */
+  }
+}
+
+const restored = readSession()
 
 export const useReviewStore = create<ReviewState>((set, get, store) => {
   let reviewRequest: AbortController | null = null
@@ -60,6 +124,7 @@ export const useReviewStore = create<ReviewState>((set, get, store) => {
     if (next.text !== undefined && next.text !== get().text) {
       cancelSample()
       cancelReview()
+      clearSession()
       next = { ...next, ...emptyReview() }
     }
     if (replace) set(next as ReviewState, true)
@@ -68,8 +133,15 @@ export const useReviewStore = create<ReviewState>((set, get, store) => {
 
   return {
     ...emptyReview(),
-    text: '',
+    text: restored?.text ?? '',
     samples: [],
+    phase: restored ? 'done' : 'idle',
+    result: restored?.result ?? null,
+    clauses: restored?.result?.clauses ?? [],
+    findings: restored?.result?.findings ?? [],
+    steps: restored?.result?.steps ?? [],
+    tools: restored?.result?.tools ?? [],
+    checked: restored?.checked ?? [],
 
     setText: (text) => store.setState({ text }),
 
@@ -111,15 +183,29 @@ export const useReviewStore = create<ReviewState>((set, get, store) => {
       }
       const request = new AbortController()
       reviewRequest = request
+      clearSession()
       set({ ...emptyReview(), phase: 'reviewing', streaming: true })
       const isCurrent = () => reviewRequest === request
       const completion: { result?: ReviewResult; done?: boolean } = {}
+
+      let lastActivity = Date.now()
+      const touch = () => {
+        lastActivity = Date.now()
+        if (get().slow) set({ slow: false })
+      }
+      const slowTimer = typeof window === 'undefined'
+        ? null
+        : window.setInterval(() => {
+          if (!isCurrent()) return
+          if (!get().slow && Date.now() - lastActivity > SLOW_AFTER_MS) set({ slow: true })
+        }, 5_000)
 
       try {
         if (!isCurrent()) return
         await streamReview(text, {
           onStep: (step) => {
             if (!isCurrent()) return
+            touch()
             set((state) => {
               const index = state.steps.findIndex((s) => s.id === step.id)
               const steps = [...state.steps]
@@ -129,13 +215,18 @@ export const useReviewStore = create<ReviewState>((set, get, store) => {
             })
           },
           onTool: (tool) => {
-            if (isCurrent()) set((state) => ({ tools: [...state.tools, tool] }))
+            if (!isCurrent()) return
+            touch()
+            set((state) => ({ tools: [...state.tools, tool] }))
           },
           onClauses: (clauses) => {
-            if (isCurrent()) set({ clauses })
+            if (!isCurrent()) return
+            touch()
+            set({ clauses })
           },
           onFinding: (finding) => {
             if (!isCurrent()) return
+            touch()
             set((state) => ({
               findings: state.findings.some((f) => f.clause_index === finding.clause_index)
                 ? state.findings.map((f) => (f.clause_index === finding.clause_index ? finding : f))
@@ -153,6 +244,7 @@ export const useReviewStore = create<ReviewState>((set, get, store) => {
         set((state) => ({
           phase: 'done',
           streaming: false,
+          slow: false,
           result,
           clauses: result.clauses,
           findings: result.findings,
@@ -160,6 +252,7 @@ export const useReviewStore = create<ReviewState>((set, get, store) => {
           tools: result.tools,
           selected: result.clauses.some((clause) => clause.index === state.selected) ? state.selected : null,
         }))
+        writeSession({ text: get().text, result, checked: get().checked })
       } catch (err) {
         if (isCurrent()) {
           set({
@@ -167,17 +260,28 @@ export const useReviewStore = create<ReviewState>((set, get, store) => {
             phase: 'error',
             error: err instanceof Error ? err.message : '审查失败，请稍后重试',
           })
+          clearSession()
         }
       } finally {
+        if (slowTimer !== null) window.clearInterval(slowTimer)
         if (isCurrent()) reviewRequest = null
       }
     },
 
     select: (clauseIndex) => set({ selected: clauseIndex }),
 
+    toggleChecked: (clauseIndex) => {
+      const checked = get().checked.includes(clauseIndex)
+        ? get().checked.filter((item) => item !== clauseIndex)
+        : [...get().checked, clauseIndex]
+      set({ checked })
+      writeSession({ text: get().text, result: get().result, checked })
+    },
+
     reset: () => {
       cancelSample()
       cancelReview()
+      clearSession()
       set(emptyReview())
     },
   }

@@ -3,6 +3,7 @@ import { ChevronDown, ChevronUp, FileText, FileUp, Mic, MicOff } from 'lucide-re
 import clsx from 'clsx'
 import { useReviewStore } from '@/store/reviewStore'
 import { useToast } from '@/store/toastStore'
+import { IMPORT_ACCEPT, ImportError, MAX_IMPORT_BYTES, extractDocumentText, importKind } from '@/lib/importFile'
 import { ContractActions } from './Header'
 
 type SpeechCtor = new () => {
@@ -25,26 +26,6 @@ function stopSpeech(rec: InstanceType<SpeechCtor>) {
   }
 }
 
-function decodeContractFile(buffer: ArrayBuffer) {
-  const bytes = new Uint8Array(buffer)
-  const encoding = bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le'
-    : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be' : 'utf-8'
-  let content: string
-  try {
-    content = new TextDecoder(encoding, { fatal: true }).decode(bytes)
-  } catch {
-    throw new Error('文件编码无效或不受支持，请另存为 UTF-8 后重试')
-  }
-  if (Array.from(content).some((char) => {
-    const code = char.charCodeAt(0)
-    return (code < 32 && code !== 9 && code !== 10 && code !== 13) || (code >= 127 && code <= 159)
-  })) {
-    throw new Error('文件包含非文本控制字符，请确认是 TXT 或 Markdown 文件，并以 UTF-8 另存后重试')
-  }
-  if (!content.trim()) throw new Error('文件没有可导入的正文')
-  return content.replace(/\r\n?/g, '\n')
-}
-
 export function ContractInput() {
   const text = useReviewStore((s) => s.text)
   const setText = useReviewStore((s) => s.setText)
@@ -53,6 +34,7 @@ export function ContractInput() {
   const [collapsed, setCollapsed] = useState(false)
   const [listening, setListening] = useState(false)
   const [readingFile, setReadingFile] = useState(false)
+  const [readingKind, setReadingKind] = useState<'text' | 'pdf' | 'docx'>('text')
   const recognition = useRef<InstanceType<SpeechCtor> | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const fileRead = useRef<symbol | null>(null)
@@ -104,24 +86,22 @@ export function ContractInput() {
 
   const importFile = async (file: File) => {
     if (fileRead.current || useReviewStore.getState().phase === 'reviewing') return
-    if (!/\.(txt|md|markdown)$/i.test(file.name)) {
-      showToast('请选择 .txt、.md 或 .markdown 文件', 'error')
+    if (!importKind(file)) {
+      showToast('请选择 TXT、Markdown、PDF 或 DOCX 文件', 'error')
       return
     }
-    if (file.size > 1024 * 1024) {
-      showToast('文件超过 1 MiB，请拆分后再导入', 'error')
+    if (file.size > MAX_IMPORT_BYTES) {
+      showToast('文件超过 10 MiB，请拆分后再导入', 'error')
       return
     }
 
     const request = Symbol()
     fileRead.current = request
     setReadingFile(true)
+    setReadingKind(importKind(file) ?? 'text')
     try {
-      const buffer = await file.arrayBuffer().catch(() => {
-        throw new Error('无法读取本地文件，请重新选择文件后重试')
-      })
+      const content = await extractDocumentText(file)
       if (fileRead.current !== request) return
-      const content = decodeContractFile(buffer)
       const current = useReviewStore.getState()
       if (current.phase === 'reviewing') {
         showToast('审查正在进行，未替换正文。请在审查结束后重新导入', 'info')
@@ -142,7 +122,7 @@ export function ContractInput() {
       setCollapsed(false)
     } catch (err) {
       if (fileRead.current === request) {
-        showToast(err instanceof Error ? err.message : '导入失败，请重试', 'error')
+        showToast(err instanceof ImportError || err instanceof Error ? err.message : '导入失败，请重试', 'error')
       }
     } finally {
       if (fileRead.current === request) {
@@ -215,7 +195,7 @@ export function ContractInput() {
             <input
               ref={fileInputRef}
               type="file"
-              accept=".txt,.md,.markdown,text/plain,text/markdown"
+              accept={IMPORT_ACCEPT}
               className="hidden"
               onChange={(e) => {
                 const file = e.currentTarget.files?.[0]
@@ -229,10 +209,12 @@ export function ContractInput() {
               onClick={() => fileInputRef.current?.click()}
               aria-busy={readingFile}
               disabled={readingFile || phase === 'reviewing'}
-              title="在浏览器中读取 TXT 或 Markdown，不上传文件"
+              title="在浏览器中读取 TXT / Markdown / PDF / DOCX，不上传文件"
             >
               <FileUp className="h-4 w-4" aria-hidden="true" />
-              {readingFile ? '读取中…' : '导入本地文件'}
+              {readingFile
+                ? (readingKind === 'pdf' ? '解析 PDF…' : readingKind === 'docx' ? '解析 Word…' : '读取中…')
+                : '导入本地文件'}
             </button>
             <button
               type="button"
@@ -287,11 +269,11 @@ export function ContractInput() {
               }
             }}
             spellCheck={false}
-            placeholder="粘贴或输入合同正文，也可以导入 TXT 或 Markdown 文件。建议保留条款标题、编号和换行。"
+            placeholder="粘贴或输入合同正文，也可以导入 TXT、Markdown、PDF 或 DOCX 文件。建议保留条款标题、编号和换行。"
             className="scroll-area block h-[clamp(11rem,28vh,19rem)] min-h-[9rem] w-full resize-y rounded-lg border border-[#344157] bg-[#111a29] px-4 py-3 text-base leading-relaxed text-slate-100 placeholder:text-slate-400 sm:px-5"
           />
           <p id="contract-input-help" className="mt-2 text-xs leading-5 text-slate-400">
-            导入仅在本机读取（TXT / Markdown，UTF-8 或带 BOM 的 UTF-16，最大 1 MiB）。审查前请移除姓名、证件号码等个人信息。
+            导入全部在本机完成（TXT / Markdown / PDF / DOCX，最大 10 MiB），文件不会上传。扫描版 PDF 没有文字层，请改用「照片识别」。审查前请移除姓名、证件号码等个人信息。
           </p>
         </div>
 

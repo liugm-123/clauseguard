@@ -63,7 +63,8 @@ class ApiTest(unittest.TestCase):
     def test_samples(self):
         status, data = json_request("GET", "/api/samples")
         self.assertEqual(status, 200)
-        self.assertEqual(len(data), 3)
+        self.assertEqual(len(data), 4)
+        self.assertIn("tripartite_toxic", [item["id"] for item in data])
 
     def test_sample_text(self):
         status, data = json_request("GET", "/api/sample?name=rental_toxic")
@@ -142,6 +143,43 @@ class ApiTest(unittest.TestCase):
     def test_404(self):
         status, _ = request("GET", "/api/not-exist")
         self.assertEqual(status, 404)
+
+    def test_static_headers(self):
+        conn = http.client.HTTPConnection("127.0.0.1", PORT, timeout=10)
+        conn.request("GET", "/", headers={"Accept-Encoding": "gzip"})
+        resp = conn.getresponse()
+        resp.read()
+        self.assertEqual(resp.status, 200)
+        self.assertEqual(resp.getheader("Cache-Control"), "no-cache")
+        self.assertEqual(resp.getheader("X-Content-Type-Options"), "nosniff")
+        conn.close()
+
+    def test_missing_asset_is_404_not_index(self):
+        status, _ = request("GET", "/assets/definitely-missing.js")
+        self.assertEqual(status, 404)
+
+    def test_cors_defaults_to_same_origin(self):
+        conn = http.client.HTTPConnection("127.0.0.1", PORT, timeout=10)
+        conn.request("GET", "/api/health", headers={"Origin": "https://evil.example"})
+        resp = conn.getresponse()
+        resp.read()
+        self.assertIsNone(resp.getheader("Access-Control-Allow-Origin"))
+        conn.close()
+
+    def test_rate_limit_window(self):
+        class FakeHandler:
+            headers = {}
+            client_address = ("203.0.113.9", 4321)
+
+        original = app.RATE_LIMIT
+        app.RATE_LIMIT = 2
+        try:
+            self.assertFalse(app.rate_limited(FakeHandler()))
+            self.assertFalse(app.rate_limited(FakeHandler()))
+            self.assertTrue(app.rate_limited(FakeHandler()))
+        finally:
+            app.RATE_LIMIT = original
+            app._RATE_HITS.clear()
 
 
 if __name__ == "__main__":

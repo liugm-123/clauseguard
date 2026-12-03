@@ -32,6 +32,9 @@ jobs:
       - name: 安装依赖
         working-directory: web
         run: npm ci || npm install
+      - name: 单元测试
+        working-directory: web
+        run: npm run test
       - name: 类型检查 + 构建
         working-directory: web
         run: npm run build

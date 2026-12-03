@@ -4,6 +4,7 @@ import { ArrowRight, FileCheck2, ShieldCheck } from 'lucide-react'
 
 const SCENARIOS = [
   {
+    sampleId: 'rental_toxic',
     label: '租房', name: '房屋租赁合同', topic: '押金退还', emphasis: '酌情',
     quote: '租期届满后押金由房东酌情退还',
     detail: '何时退还押金？扣款按什么标准？',
@@ -11,6 +12,7 @@ const SCENARIOS = [
     clauses: ['租金：每月租金为 2000 元，按月支付。', '押金：承租人应支付押金 4000 元。租期届满后押金由房东酌情退还，不需提供扣款凭证。', '违约：提前退租的违约金为 6 个月租金。'],
   },
   {
+    sampleId: 'internship_toxic',
     label: '实习', name: '实习协议', topic: '实习安全责任', emphasis: '自行承担',
     quote: '实习期间发生工伤由实习生自行承担',
     detail: '协议把责任全部转给实习生，应先确认保障及事故处理流程。',
@@ -18,6 +20,7 @@ const SCENARIOS = [
     clauses: ['考勤：实习时间为周一至周五，由部门安排带教。', '安全：实习期间发生工伤由实习生自行承担。', '报酬：实习补贴按月支付。'],
   },
   {
+    sampleId: 'tripartite_toxic',
     label: '三方就业', name: '三方就业协议', topic: '提前解约条件', emphasis: '12000 元',
     quote: '毕业生提前解约须支付违约金 12000 元',
     detail: '金额已写明，但触发情形、损失依据和双方责任需要核对。',
@@ -25,6 +28,7 @@ const SCENARIOS = [
     clauses: ['报到：毕业生应按签约单位通知完成报到和档案手续。', '解约：毕业生提前解约须支付违约金 12000 元。', '衔接：报到后另行商议劳动合同条款。'],
   },
   {
+    sampleId: 'training_loan_toxic',
     label: '培训贷', name: '培训贷合同', topic: '分期费用与退费', emphasis: '仍须按期支付',
     quote: '培训开课后学费不退，分期款仍须按期支付',
     detail: '退课是否终止还款并不明确，应分开核对培训与贷款约定。',
@@ -35,17 +39,18 @@ const SCENARIOS = [
 
 const ARTICLE_NUMBERS = ['一', '二', '三']
 
-export function Welcome({ onEnter, onDemoStart, demoDisabled }: {
+export function Welcome({ onEnter, onDemoStart, demoDisabled, demoLoading = false }: {
   onEnter: (event: MouseEvent<HTMLAnchorElement>) => void
-  onDemoStart: (sample: string) => void
+  onDemoStart: (sampleId: string, fallback: string) => void
   demoDisabled: boolean
+  demoLoading?: boolean
 }) {
   const [scenarioIndex, setScenarioIndex] = useState(0)
   const scenario = SCENARIOS[scenarioIndex]
   const [before, after] = scenario.quote.split(scenario.emphasis)
   const startDemo = () => {
     const clauses = scenario.clauses.map((clause, index) => `第${ARTICLE_NUMBERS[index]}条 ${clause}`)
-    onDemoStart([`${scenario.name}（虚构演示）`, ...clauses].join('\n'))
+    onDemoStart(scenario.sampleId, [`${scenario.name}（虚构演示）`, ...clauses].join('\n'))
   }
 
   return (
@@ -90,7 +95,7 @@ export function Welcome({ onEnter, onDemoStart, demoDisabled }: {
           <p className="mt-4 text-sm leading-7 text-[#253243]"><strong className="mr-2 text-[#62543e]">可以这样问</strong>“{scenario.script}”</p>
         </div>
         <div className="border-t border-[#d6ccba] pt-2">
-          <button type="button" className="sample-action inline-flex min-h-11 items-center gap-2 text-sm font-semibold disabled:opacity-60" disabled={demoDisabled} onClick={startDemo}>{demoDisabled ? '工作台正在审查' : `审查${scenario.label}示例`} <ArrowRight className="h-4 w-4" aria-hidden="true" /></button>
+          <button type="button" className="sample-action inline-flex min-h-11 items-center gap-2 text-sm font-semibold disabled:opacity-60" disabled={demoDisabled} onClick={startDemo}>{demoLoading ? '正在载入完整示例…' : demoDisabled ? '工作台正在审查' : `审查${scenario.label}完整示例`} <ArrowRight className="h-4 w-4" aria-hidden="true" /></button>
         </div>
       </article>
       </main>

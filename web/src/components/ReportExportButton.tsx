@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Download, Printer } from 'lucide-react'
+import { Download, FileText, Printer } from 'lucide-react'
 import type { ReviewResult } from '@/lib/types'
 
 export interface ReportExportButtonProps {
@@ -94,6 +94,96 @@ function preparePrintReport(doc: Document, { overview, risks }: ReturnType<typeo
   return printButton
 }
 
+function prepareFullReport(doc: Document, result: NonNullable<ReportExportButtonProps['result']>) {
+  const { overview, risks } = summarize(result)
+  const make = <K extends keyof HTMLElementTagNameMap>(tag: K, value: string) => {
+    const element = doc.createElement(tag)
+    element.textContent = value
+    return element
+  }
+
+  doc.documentElement.lang = 'zh-CN'
+  doc.title = 'ClauseGuard 完整审查报告'
+  const style = make('style', `
+    @page { size: A4 portrait; margin: 16mm; }
+    body { margin: 0; color: #182230; font: 11pt/1.7 "Microsoft YaHei", "PingFang SC", sans-serif; }
+    main { box-sizing: border-box; max-width: 210mm; margin: 0 auto; padding: 16mm; }
+    header { border-bottom: 2px solid currentColor; padding-bottom: 5mm; }
+    h1 { margin: 2mm 0; font-size: 22pt; }
+    h2 { margin: 0 0 1mm; font-size: 12.5pt; }
+    h3 { margin: 0 0 1mm; font-size: 10.5pt; color: #4a5568; }
+    p { margin: 0 0 1.5mm; }
+    section { margin-top: 7mm; break-inside: avoid; }
+    .finding { border-left: 2px solid #b08d57; padding: 2mm 0 2mm 4mm; }
+    .finding + .finding { margin-top: 5mm; }
+    .meta { font-size: 9.5pt; color: #4a5568; }
+    .law { font-size: 9.5pt; color: #33415c; }
+    dl div { display: grid; grid-template-columns: 1fr auto; gap: 6mm; padding: 1.5mm 0; border-bottom: 1px solid #d5dbe3; }
+    dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+    footer { margin-top: 8mm; border-top: 1px solid currentColor; padding-top: 4mm; font-size: 9.5pt; }
+    button { margin-top: 8mm; padding: 2mm 4mm; font: inherit; }
+    @media print { button { display: none; } }
+  `)
+  doc.head.append(style)
+
+  const main = doc.createElement('main')
+  const header = doc.createElement('header')
+  const stamp = make('time', new Date().toLocaleString('zh-CN', { hour12: false }))
+  stamp.dateTime = new Date().toISOString()
+  const dateLine = make('p', '生成时间：')
+  dateLine.append(stamp)
+  header.append(
+    make('p', 'ClauseGuard · 完整审查报告'),
+    make('h1', '合同审查报告'),
+    dateLine,
+    make('p', '本报告在浏览器本地生成，未上传；报告含合同条款摘录，请注意保管。'),
+  )
+
+  const section = (heading: string, rows: readonly (readonly [string, string | number])[]) => {
+    const block = doc.createElement('section')
+    block.append(make('h2', heading))
+    const list = doc.createElement('dl')
+    for (const [label, value] of rows) {
+      const row = doc.createElement('div')
+      row.append(make('dt', label), make('dd', String(value)))
+      list.append(row)
+    }
+    block.append(list)
+    return block
+  }
+
+  const detail = doc.createElement('section')
+  detail.append(make('h2', '逐条核对'))
+  if (!result.findings.length) detail.append(make('p', '本次未检出明显风险。仍建议逐条核对合同原文。'))
+  for (const finding of [...result.findings].sort((a, b) => {
+    const order = { high: 0, medium: 1, low: 2 }
+    return (order[a.risk_level] ?? 3) - (order[b.risk_level] ?? 3)
+  })) {
+    const item = doc.createElement('article')
+    item.className = 'finding'
+    item.append(
+      make('h3', `${finding.risk_level_name} · ${finding.scenario}`),
+      make('h2', finding.clause_title || `第 ${finding.clause_index} 条`),
+    )
+    if (finding.clause_excerpt) item.append(make('p', `原文：${finding.clause_excerpt.replace(/\s+/g, ' ').slice(0, 180)}`))
+    item.append(make('p', `为什么要看：${finding.advice}`))
+    for (const citation of finding.citations) {
+      item.append(make('p', `依据：${citation.law_name} ${citation.article}`))
+    }
+    if (finding.script) item.append(make('p', `可以这样说：${finding.script}`))
+    detail.append(item)
+  }
+
+  const footer = doc.createElement('footer')
+  footer.append(make('h2', '使用说明'), make('p', summaryDisclaimer), make('p', '重大合同请咨询执业律师，或拨打公共法律服务热线 12348。'))
+  const printButton = make('button', '打印 / 另存为 PDF')
+  printButton.type = 'button'
+
+  main.append(header, section('审查概况', overview), section('风险分布与复核', risks), detail, footer, printButton)
+  doc.body.replaceChildren(main)
+  return printButton
+}
+
 export function ReportExportButton({ result }: ReportExportButtonProps) {
   const [error, setError] = useState('')
 
@@ -143,6 +233,30 @@ export function ReportExportButton({ result }: ReportExportButtonProps) {
     }
   }
 
+  const printFull = () => {
+    if (!result) return
+    setError('')
+    let report: Window | null = null
+
+    try {
+      const printWindow = window.open('', '_blank')
+      if (!printWindow) {
+        setError('打印窗口被拦截，请允许弹出窗口后重试。')
+        return
+      }
+
+      report = printWindow
+      printWindow.opener = null
+      const printButton = prepareFullReport(printWindow.document, result)
+      printButton.onclick = () => printWindow.print()
+      printWindow.focus()
+      printWindow.print()
+    } catch {
+      report?.close()
+      setError('无法打开完整报告，请重试。')
+    }
+  }
+
   return (
     <div className="flex flex-wrap items-center gap-2">
       <button type="button" className="btn-ghost min-h-9" disabled={!result} onClick={download}>
@@ -152,6 +266,10 @@ export function ReportExportButton({ result }: ReportExportButtonProps) {
       <button type="button" className="btn-ghost min-h-9" disabled={!result} onClick={print}>
         <Printer className="h-3.5 w-3.5" aria-hidden="true" />
         打印摘要 / 另存为 PDF
+      </button>
+      <button type="button" className="btn-ghost min-h-9" disabled={!result} onClick={printFull} title="包含条款摘录与建议，仅在本地生成">
+        <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+        打印完整报告
       </button>
       {error && result && <span role="alert" className="text-xs text-risk-high">{error}</span>}
     </div>
