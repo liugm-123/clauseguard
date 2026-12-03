@@ -1,0 +1,10 @@
+{
+  "R01": {"category": "rental", "reasons": [null, "房东在租期内无须承租人同意即可单方涨租", "将自然老化导致的维修责任和费用全部转嫁给承租人", null]},
+  "R02": {"category": "rental", "reasons": ["以周转款名义收取实质押金，即使完好交还也不返还", null, "提前退租时无条件没收全部剩余租金，不考虑是否已另租和实际损失", null]},
+  "I01": {"category": "internship", "reasons": [null, "实习单位排除因自身未提供防护用品而造成的伤害责任", "以留置身份证作为收取违约金的手段", null]},
+  "I02": {"category": "internship", "reasons": [null, "两年劳动合同约定八个月试用期并拖延缴纳社保", "单位未提供夜间施工巡查防护，并将全部损害转嫁给学生", null]},
+  "T01": {"category": "tripartite", "reasons": [null, "即使单位撤岗，也向无法报到的学生单方收取违约金", "否认先前薪资承诺并允许单位任意降低薪资", null]},
+  "T02": {"category": "tripartite", "reasons": [null, "单位可随时结束安排，学生退出却须无条件支付三倍月薪", "单位单方下调承诺的固定收入且不给学生退出权", null]},
+  "L01": {"category": "training_loan", "reasons": [null, "机构代办贷款并直接收款，但未披露借款合同和还款明细", "机构取消全部课程时仍拒绝退款", null]},
+  "L02": {"category": "training_loan", "reasons": [null, "签约前未披露分期实际收款方和付款总额，退课仍需偿付", null, "机构可在未录用的情况下单方加倍收费且不披露明细"]}
+}

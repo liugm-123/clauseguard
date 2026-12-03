@@ -7,10 +7,10 @@ import { ScriptTab } from './ScriptTab'
 
 type TabKey = 'script' | 'diff' | 'calc'
 
-const TABS: Array<{ key: TabKey; label: string; icon: React.ReactNode }> = [
-  { key: 'script', label: '沟通话术', icon: <MessageSquareQuote className="h-3.5 w-3.5" /> },
-  { key: 'diff', label: '对照示范文本', icon: <GitCompare className="h-3.5 w-3.5" /> },
-  { key: 'calc', label: '违约金计算器', icon: <CalcIcon className="h-3.5 w-3.5" /> },
+const TABS: Array<{ key: TabKey; label: string; short: string; icon: React.ReactNode }> = [
+  { key: 'script', label: '沟通话术', short: '话术', icon: <MessageSquareQuote className="h-3.5 w-3.5" /> },
+  { key: 'diff', label: '对照示范文本', short: '对照', icon: <GitCompare className="h-3.5 w-3.5" /> },
+  { key: 'calc', label: '违约金计算器', short: '计算', icon: <CalcIcon className="h-3.5 w-3.5" /> },
 ]
 
 export function RightPane({ onOpenLetter }: { onOpenLetter: () => void }) {
@@ -23,6 +23,8 @@ export function RightPane({ onOpenLetter }: { onOpenLetter: () => void }) {
           <button
             key={item.key}
             onClick={() => setTab(item.key)}
+            aria-label={item.label}
+            aria-pressed={tab === item.key}
             className={clsx(
               'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[12px] transition-colors',
               tab === item.key
@@ -31,7 +33,7 @@ export function RightPane({ onOpenLetter }: { onOpenLetter: () => void }) {
             )}
           >
             {item.icon}
-            <span className="hidden lg:inline">{item.label}</span>
+            <span>{item.short}</span>
           </button>
         ))}
       </div>

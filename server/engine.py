@@ -23,6 +23,12 @@ MAX_TEXT = 20000
 MAX_CLAUSES = 80
 
 CLAUSE_RE = re.compile(r"(第[一二三四五六七八九十百零\d]+条)")
+AMOUNT_RE = r"(?:[0-9]{1,3}(?:[,，][0-9]{3}){1,3}|[0-9]{1,12})(?:\.[0-9]{1,2})?"
+MONTHLY_RENT_RE = re.compile(rf"月租金\s*(?:为|是|[:：])?\s*(?:人民币\s*)?({AMOUNT_RE})\s*元")
+PENALTY_MONTHS_RE = re.compile(
+    r"(?<![\d.,，])([0-9]{1,6}(?:\.[0-9]{1,4})?)\s*个月租金(?:的)?违约金"
+    r"|违约金\s*(?:为|是|相当于|[:：])?\s*([0-9]{1,6}(?:\.[0-9]{1,4})?)\s*个月租金"
+)
 CATEGORY_HINTS = {
     "rental": ["租", "押金", "房屋", "出租", "承租", "房东"],
     "internship": ["实习", "转正", "试用期", "考勤", "带教"],
@@ -56,9 +62,19 @@ def detect_category(text: str) -> str:
     return best if scores[best] >= 2 else "general"
 
 
+class ReviewLimitError(ValueError):
+    def __init__(self, code: str, actual: int, limit: int, unit: str):
+        super().__init__(f"合同有 {actual} {unit}，超过审查上限 {limit} {unit}；请拆分后重试")
+        self.code = code
+        self.actual = actual
+        self.limit = limit
+
+
 def split_clauses(text: str) -> list[dict]:
     """按「第X条」切分；若合同没有条号，则退化为按自然段切分。"""
-    text = (text or "").strip()[:MAX_TEXT]
+    text = (text or "").strip()
+    if len(text) > MAX_TEXT:
+        raise ReviewLimitError("text_too_long", len(text), MAX_TEXT, "个字符")
     parts = CLAUSE_RE.split(text)
     clauses: list[dict] = []
 
@@ -73,7 +89,7 @@ def split_clauses(text: str) -> list[dict]:
             clauses.append({
                 "index": len(clauses),
                 "title": f"{title} {first_line}".strip(),
-                "text": f"{title}\n{body}".strip(),
+                "text": (title + parts[i + 1]).strip(),
                 "is_preamble": False,
             })
     else:
@@ -81,7 +97,19 @@ def split_clauses(text: str) -> list[dict]:
             first_line = block.splitlines()[0][:24]
             clauses.append({"index": len(clauses), "title": first_line,
                             "text": block, "is_preamble": False})
-    return clauses[:MAX_CLAUSES]
+    if len(clauses) > MAX_CLAUSES:
+        raise ReviewLimitError("too_many_clauses", len(clauses), MAX_CLAUSES, "个条款单元")
+    return clauses
+
+
+def _penalty_args(text: str, category: str) -> dict | None:
+    if category != "rental":
+        return None
+    rents = {float(value.replace(",", "").replace("，", "")) for value in MONTHLY_RENT_RE.findall(text)}
+    months = {float(m.group(1) or m.group(2)) for m in PENALTY_MONTHS_RE.finditer(text)}
+    if len(rents) == len(months) == 1 and min(rents) > 0:
+        return {"monthly_rent": min(rents), "penalty_months": min(months)}
+    return None
 
 
 def numeric_checks(clause: dict, category: str) -> list[str]:
@@ -90,18 +118,16 @@ def numeric_checks(clause: dict, category: str) -> list[str]:
     t = clause["text"]
 
     if category == "rental":
-        m = re.search(r"(?:相当于|为)?\s*(\d+)\s*个月租金的?违约金|违约金.{0,6}(\d+)\s*个月租金", t)
-        months = next((int(g) for g in (m.groups() if m else []) if g), None)
-        if months and months > 1:
-            findings.append(
-                f"交叉校验：违约金为 {months} 个月租金，约为司法实践通常支持额度的 {months} 倍。")
+        m = PENALTY_MONTHS_RE.search(t)
+        if m:
+            findings.append(f"金额核对：条款写明违约金为 {m.group(1) or m.group(2)} 个月租金；仅凭租金倍数不能判断是否过高。")
         dep = re.search(r"押金.{0,10}?(\d{3,})\s*元", t)
         rent = re.search(r"(?:月租金|租金).{0,10}?(\d{3,})\s*元", t)
         if dep and rent and int(dep.group(1)) > int(rent.group(1)):
             findings.append(
                 f"交叉校验：押金 {dep.group(1)} 元超过月租金 {rent.group(1)} 元，示范文本建议押金不超过 1 个月租金。")
         if re.search(r"提前退租.{0,20}(?:不予退还|不退还|没收).{0,10}租金", t):
-            findings.append("交叉校验：提前退租即没收全部剩余租金，属明显失衡的违约金约定。")
+            findings.append("金额核对：请确认提前退租时不退还的租金范围，以及是否另计违约金。")
 
     if category in ("internship", "general"):
         m = re.search(r"试用期\s*(\d+)\s*个月", t)
@@ -117,9 +143,9 @@ def numeric_checks(clause: dict, category: str) -> list[str]:
                 f"交叉校验：月费率 {m.group(1)}% 折算年化资金成本约 {apr:.1f}%（IRR 近似），远超表面数字。")
 
     if category in ("tripartite", "general"):
-        m = re.search(r"违约金.{0,8}?(\d{4,})\s*元", t)
-        if m and int(m.group(1)) >= 5000:
-            findings.append(f"交叉校验：约定违约金 {m.group(1)} 元，对无收入的学生而言占签约成本的绝对多数。")
+        m = re.search(rf"违约金\s*(?:为|是|[:：])?\s*(?:人民币\s*)?({AMOUNT_RE})\s*元", t)
+        if m:
+            findings.append(f"金额核对：条款列明违约金 {m.group(1)} 元；应核对触发条件与损失依据，不凭金额判断是否过高。")
 
     return findings
 
@@ -147,14 +173,14 @@ REVIEW_SYSTEM = """你是「契约哨兵」的合同风险复核专家，服务�
 3. risk_level 只能取 high / medium / low：high=不改会直接造成较大经济损失或权利丧失；medium=存在争议空间、需协商；low=提示性瑕疵。
 4. advice：口语化中文，60 字以内，说清"这条会让你怎么赔钱"，不要复述条款。
 5. script：乙方发给对方的微信协商话术，100 字以内，礼貌但立场明确，须带法条依据，不要出现"作为 AI"字样。
-6. 规则引擎可能存在误报（例如"押金"出现在正常条款中），复核后确认不构成的，is_risk 置 false。
+6. 只对有原文和候选法条支持的风险返回 is_risk: true；不确定或认为可能误报时，省略该条，不要输出无风险结论。不得用租金推定损失、虚构金额上限或默认免责情形。
 7. 严格输出 JSON，不要 Markdown 代码块：
 {"findings":[{"clause_index":1,"is_risk":true,"risk_level":"high","evidence_quote":"…","advice":"…","script":"…","cited_law_ids":["L001"]}]}"""
 
 AGENT_SYSTEM = """你是合同审查 Agent 的取证员。根据合同摘要，决定调用哪些工具来补齐审查证据。
 
 工具选择原则：
-- 出现租金、押金、违约金金额 → penalty_calc，核算违约金是否超出司法实践基准；
+- 合同明确约定按月租金倍数计违约金 → penalty_calc，仅折算约定金额，不推测实际损失；
 - 需要核实某类条款的法律依据 → law_search，query 用该条款的关键表述；
 - 房屋租赁合同 → template_diff，与官方示范文本比对缺失条款。
 
@@ -168,7 +194,7 @@ class Pipeline:
     """一次审查的上下文；emit 负责把事件推给 SSE 或收集为数组。"""
 
     def __init__(self, text: str, emit=None):
-        self.text = (text or "").strip()[:MAX_TEXT]
+        self.text = (text or "").strip()
         self.emit = emit or (lambda kind, data: None)
         self.steps: list[dict] = []
         self.step_index: dict[str, dict] = {}
@@ -225,7 +251,7 @@ def _rule_findings(clauses: list[dict], category: str) -> list[dict]:
         checks = numeric_checks(c, category)
         top = hits[0]
         level = top["law"]["risk_level"]
-        if checks and level == "medium":
+        if any(check.startswith("交叉校验：") for check in checks) and level == "medium":
             level = "high"
         findings.append({
             "clause_index": c["index"],
@@ -271,12 +297,9 @@ def _fallback_tool_calls(text: str, category: str, findings: list[dict]) -> list
     """无 Key 时的确定性工具调用：让离线演示同样能看到 Agent 取证轨迹。"""
     calls: list[tuple[str, dict]] = []
     if category == "rental":
-        rent = re.search(r"(?:月租金|租金).{0,10}?(\d{3,})\s*元", text)
-        months = re.search(r"违约金.{0,10}?(\d+)\s*个月租金|(\d+)\s*个月租金.{0,4}违约金", text)
-        m_val = next((g for g in (months.groups() if months else []) if g), None)
-        if rent and m_val:
-            calls.append(("penalty_calc", {"monthly_rent": float(rent.group(1)),
-                                           "penalty_months": float(m_val)}))
+        args = _penalty_args(text, category)
+        if args is not None:
+            calls.append(("penalty_calc", args))
         calls.append(("template_diff", {"text": text, "template": "rental_standard"}))
     if findings:
         calls.append(("law_search", {"query": findings[0]["scenario"].split(" / ")[0],
@@ -285,15 +308,14 @@ def _fallback_tool_calls(text: str, category: str, findings: list[dict]) -> list
 
 
 def _run_agent(p: Pipeline, clauses: list[dict], category: str,
-               findings: list[dict]) -> list[dict]:
-    """Agent 取证：有 Key 时由模型决定调用哪些工具，无 Key 时走确定性计划。"""
+               findings: list[dict], *, allow_ai: bool = True) -> list[dict]:
+    """Agent 取证：允许 AI 且已配置 Key 时由模型规划，否则走确定性计划。"""
     evidence: list[dict] = []
     p.step("agent", "Agent 取证", "根据合同特征规划需要调用的工具")
-    digest = _digest(clauses, category, findings)
 
-    if not llm.available():
+    if allow_ai is not True or not llm.available():
         calls = _fallback_tool_calls(p.text, category, findings)
-        p.step("agent", "Agent 取证", f"离线模式：按规则计划调用 {len(calls)} 个工具")
+        p.step("agent", "Agent 取证", f"按规则计划调用 {len(calls)} 个工具")
         for name, args in calls:
             res = tools.resolve(name, args)
             ok = res["ok"]
@@ -304,6 +326,7 @@ def _run_agent(p: Pipeline, clauses: list[dict], category: str,
         p.done("agent", f"完成 {len(evidence)} 次工具取证（规则计划）")
         return evidence
 
+    digest = _digest(clauses, category, findings)
     messages = [{"role": "system", "content": AGENT_SYSTEM},
                 {"role": "user", "content": json.dumps(digest, ensure_ascii=False)}]
     try:
@@ -321,19 +344,29 @@ def _run_agent(p: Pipeline, clauses: list[dict], category: str,
                     args = json.loads(fn.get("arguments") or "{}")
                 except json.JSONDecodeError:
                     args = {}
-                if name == "template_diff":
-                    args.setdefault("text", p.text)     # 模型常省略长文本参数
-                res = tools.resolve(name, args)
+                if not isinstance(args, dict):
+                    args = {}
+                if name == "penalty_calc":
+                    grounded_args = _penalty_args(p.text, category)
+                    args = grounded_args or {}
+                    res = (tools.resolve(name, args) if grounded_args is not None else
+                           {"ok": False, "error": "合同中没有唯一、明确的月租金和违约金月数，未折算"})
+                else:
+                    if name == "template_diff":
+                        args["text"] = p.text
+                    res = tools.resolve(name, args)
                 ok = res["ok"]
                 summary = res["data"]["summary"] if ok else res["error"]
                 p.tool(name, args, ok, summary, round_no, "llm")
                 if ok:
                     evidence.append({"tool": name, "data": res["data"]})
+                content = json.dumps(res["data"] if ok else {"error": res["error"]}, ensure_ascii=False)
+                if len(content) > 2000:
+                    content = json.dumps({"summary": summary[:500], "details_omitted": True}, ensure_ascii=False)
                 messages.append({
                     "role": "tool",
                     "tool_call_id": call.get("id", f"call_{round_no}"),
-                    "content": json.dumps(res.get("data") if ok else {"error": res.get("error")},
-                                          ensure_ascii=False)[:2000],
+                    "content": content,
                 })
         p.done("agent", f"模型自主完成 {len(evidence)} 次工具取证")
     except Exception as exc:  # 工具链路失败不影响主流程
@@ -353,7 +386,7 @@ def _evidence_brief(evidence: list[dict]) -> list[dict]:
                                  for r in data["results"][:3]]})
         elif item["tool"] == "penalty_calc":
             out.append({"tool": "penalty_calc", "summary": data["summary"],
-                        "detail": {k: data[k] for k in ("actual_penalty", "benchmark", "excess", "reasonable")}})
+                        "detail": {k: data[k] for k in ("actual_penalty", "actual_loss", "excess")}})
         elif item["tool"] == "template_diff":
             out.append({"tool": "template_diff", "summary": data["summary"]})
     return out
@@ -384,28 +417,28 @@ def _llm_review(p: Pipeline, clauses: list[dict], findings: list[dict],
     ]
     resp = llm.chat_json(messages, temperature=0.1)
 
-    by_index = {f["clause_index"]: f for f in findings}
+    items = resp.get("findings") if isinstance(resp, dict) else None
+    if not isinstance(items, list):
+        raise ValueError("模型复核结果缺少 findings 数组")
+    by_index = {f["clause_index"]: dict(f) for f in findings}
     stats = {"verified": 0, "dropped": 0, "rejected": 0, "citation_warn": 0}
-    for item in resp.get("findings", []) or []:
-        idx = item.get("clause_index")
-        target = by_index.get(idx)
-        if target is None:
-            continue
-        if item.get("is_risk") is False:
-            target["_drop"] = True
-            stats["dropped"] += 1
+    for item in items:
+        idx = item.get("clause_index") if isinstance(item, dict) else None
+        target = by_index.get(idx) if type(idx) is int else None
+        if target is None or target["llm_verified"] or item.get("is_risk") is not True:
+            stats["rejected"] += 1
             continue
         level = item.get("risk_level")
-        cited = guards.validate_citations(item.get("cited_law_ids"), target["citations"])
-        quote = (item.get("evidence_quote") or "").strip()
-        advice = (item.get("advice") or "").strip()
-        script = (item.get("script") or "").strip()
+        ids = item.get("cited_law_ids")
+        cited = (guards.validate_citations(ids, target["citations"])
+                 if isinstance(ids, list) and all(isinstance(cid, str) for cid in ids) else [])
+        quote, advice, script = (item.get(key) for key in ("evidence_quote", "advice", "script"))
         valid = (
-            level in LEVEL_WEIGHT
+            isinstance(level, str) and level in LEVEL_WEIGHT
             and bool(cited)
             and guards.evidence_supported(quote, clause_text.get(idx, ""))
-            and 4 <= len(advice) <= 220
-            and 4 <= len(script) <= 320
+            and isinstance(advice, str) and 4 <= len(advice.strip()) <= 220
+            and isinstance(script, str) and 4 <= len(script.strip()) <= 320
         )
         if not valid:
             stats["rejected"] += 1      # 单条不合格 → 保留规则结果，不影响其他条款
@@ -414,24 +447,23 @@ def _llm_review(p: Pipeline, clauses: list[dict], findings: list[dict],
         advice_ok = guards.article_refs_supported(advice, kept_citations)
         script_ok = guards.article_refs_supported(script, kept_citations)
         if not (advice_ok and script_ok):
-            # 条号超出候选法条 → 该字段回退到人工校订的规则版本，避免条号幻觉外泄
             stats["citation_warn"] += 1
             if os.environ.get("CLAUSEGUARD_DEBUG"):
                 print(f"[debug] 条号回退 clause={idx} 模型引用={guards.article_refs(advice + script)} "
                       f"允许={guards.article_refs('、'.join(c['article'] for c in kept_citations))}")
+            continue
         target.update({
             "risk_level": level,
             "risk_level_name": LEVEL_NAME[level],
-            "advice": advice if advice_ok else target["advice"],
-            "script": script if script_ok else target["script"],
+            "advice": advice.strip(),
+            "script": script.strip(),
             "evidence_quote": quote,
             "citations": kept_citations,
-            "llm_verified": advice_ok or script_ok,
+            "llm_verified": True,
         })
         stats["verified"] += 1
 
-    kept = [f for f in findings if not f.pop("_drop", False)]
-    return kept, stats
+    return list(by_index.values()), stats
 
 
 def _verdict(findings: list[dict]) -> tuple[int, str, str, int]:
@@ -444,11 +476,12 @@ def _verdict(findings: list[dict]) -> tuple[int, str, str, int]:
     return score, "风险较低：仍建议逐条核对后再签", "low", n_high
 
 
-def review(text: str, emit=None) -> dict:
+def review(text: str, emit=None, *, allow_ai: bool = False) -> dict:
     """完整审查。emit(kind, data) 会收到 step / tool / finding / result 四类事件。"""
     p = Pipeline(text, emit)
     if len(p.text) < 20:
         raise ValueError("合同内容太短，无法审查")
+    clauses = split_clauses(p.text)
 
     # 0. 注入检测 -------------------------------------------------------- #
     injection = guards.detect_injection(p.text)
@@ -470,7 +503,6 @@ def review(text: str, emit=None) -> dict:
 
     # 2. 切分 ------------------------------------------------------------ #
     p.step("split", "条款切分", "按条文结构切分合同全文")
-    clauses = split_clauses(p.text)
     p.emit("clauses", clauses)            # 先推条款，左栏立刻可见
     p.done("split", f"切分得到 {len(clauses)} 个条款单元")
 
@@ -487,20 +519,21 @@ def review(text: str, emit=None) -> dict:
     p.done("numeric", f"完成 {n_checks} 项数值校验" if n_checks else "未发现需要核算的数值条款")
 
     # 5. Agent 取证 ------------------------------------------------------ #
-    evidence = _run_agent(p, clauses, category, findings)
+    evidence = _run_agent(p, clauses, category, findings, allow_ai=allow_ai)
 
     # 6. LLM 复核 -------------------------------------------------------- #
     engine_mode = "rule"
     stats = {"verified": 0, "dropped": 0, "rejected": 0, "citation_warn": 0}
-    if llm.available():
+    if allow_ai is not True:
+        p.step("review", "大模型交叉复核", "未选择 AI 复核，使用规则引擎", "skipped")
+    elif llm.available():
         p.step("review", "大模型交叉复核", "DeepSeek 复核初筛结果，改写解读与话术（法条引用受白名单约束）")
         try:
             findings, stats = _llm_review(p, clauses, findings, evidence)
             engine_mode = "llm"
             p.done("review", f"复核 {len(findings)} 条：确认 {stats['verified']} 条"
-                             + (f"，排除误报 {stats['dropped']} 条" if stats["dropped"] else "")
                              + (f"，校验拦截 {stats['rejected']} 条" if stats["rejected"] else "")
-                             + (f"，条号回退 {stats['citation_warn']} 条" if stats["citation_warn"] else ""))
+                             + (f"，引用不符，保留规则结果 {stats['citation_warn']} 条" if stats["citation_warn"] else ""))
         except Exception as exc:
             p.done("review", f"大模型复核失败（{type(exc).__name__}），已降级为规则引擎结果")
             p.notes.append(f"LLM 降级：{type(exc).__name__}")
@@ -579,7 +612,7 @@ def build_letter_messages(payload: dict) -> list[dict]:
 
 
 def build_letter_template(payload: dict) -> str:
-    """无 Key 时的模板兜底：保证功能可用，且明确标注为模板。"""
+    """根据审查要点生成无需调用模型的协商函。"""
     cat = payload.get("category_name") or "合同"
     who = {"房屋租赁合同": "房东", "实习/劳动合同": "HR",
            "三方就业协议": "签约单位", "培训/培训贷合同": "培训机构"}.get(cat, "对方")

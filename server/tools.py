@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import difflib
 import os
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from retrieval import search as law_search
 
@@ -39,21 +40,38 @@ def _law_search(args: dict) -> dict:
     }
 
 
+def _penalty_number(args: dict, key: str, *, positive: bool = False) -> Decimal:
+    raw = args.get(key)
+    if type(raw) not in (int, float):
+        raise ValueError(f"{key} 必须是数字")
+    value = Decimal(str(raw))
+    if not value.is_finite() or value < 0 or (positive and value == 0):
+        raise ValueError(f"{key} 必须是有限{'正数' if positive else '非负数'}")
+    return value
+
+
 def _penalty_calc(args: dict) -> dict:
-    rent = float(args.get("monthly_rent") or 0)
-    months = float(args.get("penalty_months") or 0)
-    if rent <= 0 or months < 0:
-        raise ValueError("monthly_rent 必须为正数，penalty_months 必须非负")
-    actual = round(rent * months, 2)
-    benchmark = round(rent, 2)          # 司法实践基准：约 1 个月租金
-    excess = round(max(0.0, actual - benchmark), 2)
+    rent = _penalty_number(args, "monthly_rent", positive=True)
+    months = _penalty_number(args, "penalty_months")
+    loss = _penalty_number(args, "actual_loss") if "actual_loss" in args else None
+    cent = Decimal("0.01")
+    try:
+        actual = (rent * months).quantize(cent, rounding=ROUND_HALF_UP)
+        loss = loss.quantize(cent, rounding=ROUND_HALF_UP) if loss is not None else None
+    except InvalidOperation as exc:
+        raise ValueError("金额超出可计算范围") from exc
+    excess = max(Decimal(0), actual - loss) if loss is not None else None
+    summary = f"按输入折算违约金 {actual:f} 元"
+    if loss is None:
+        summary += "；未提供实际损失，不能比较"
+    else:
+        summary += f"；输入的实际损失 {loss:f} 元，超出部分 {excess:.2f} 元"
     return {
-        "summary": f"约定违约金 {actual:g} 元，基准 {benchmark:g} 元，超出 {excess:g} 元",
-        "actual_penalty": actual,
-        "benchmark": benchmark,
-        "excess": excess,
-        "reasonable": actual <= benchmark * 1.3,
-        "note": "司法实践中租赁违约金一般支持 1 个月租金左右；超过实际损失 30% 可请求法院调减（《民法典》第585条）。",
+        "summary": summary,
+        "actual_penalty": float(actual),
+        "actual_loss": float(loss) if loss is not None else None,
+        "excess": float(excess) if excess is not None else None,
+        "note": "仅作金额比较，不认定违约金是否过高。依《民法典》第585条，约定违约金过分高于造成的损失的，人民法院或仲裁机构可以根据当事人的请求适当减少。",
     }
 
 
@@ -100,12 +118,13 @@ TOOL_SPECS: dict[str, dict] = {
     },
     "penalty_calc": {
         "handler": _penalty_calc,
-        "description": "核算租房违约金的合理性：对比司法实践基准（约 1 个月租金），给出超出金额。",
+        "description": "按月租金和约定月数折算违约金；仅在明确提供实际损失时比较金额，不判断法律上的合理性。",
         "parameters": {
             "type": "object",
             "properties": {
-                "monthly_rent": {"type": "number", "description": "月租金（元）"},
-                "penalty_months": {"type": "number", "description": "合同约定的违约金折合几个月租金"},
+                "monthly_rent": {"type": "number", "exclusiveMinimum": 0, "description": "月租金（元）"},
+                "penalty_months": {"type": "number", "minimum": 0, "description": "合同约定的违约金折合几个月租金"},
+                "actual_loss": {"type": "number", "minimum": 0, "description": "调用方明确提供的实际损失（元）；未知则省略，不得推测"},
             },
             "required": ["monthly_rent", "penalty_months"],
         },

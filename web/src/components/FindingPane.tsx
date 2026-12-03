@@ -1,30 +1,43 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
 import { BookOpen, Braces, ShieldAlert, Sparkles } from 'lucide-react'
 import { useReviewStore } from '@/store/reviewStore'
-import type { Finding } from '@/lib/types'
+import type { Finding, RiskLevel } from '@/lib/types'
 import { RiskDot } from './RiskTag'
+
+type RiskFilter = 'all' | RiskLevel
+
+const riskFilters: { value: RiskFilter; label: string }[] = [
+  { value: 'all', label: '全部' },
+  { value: 'high', label: '高风险' },
+  { value: 'medium', label: '中风险' },
+  { value: 'low', label: '低风险（提示）' },
+]
+
+const riskOrder: Record<RiskLevel, number> = { high: 0, medium: 1, low: 2 }
 
 function FindingCard({
   finding,
   active,
   onSelect,
+  onShowTools,
+  completed,
 }: {
   finding: Finding
   active: boolean
   onSelect: () => void
+  onShowTools: () => void
+  completed: boolean
 }) {
-  const ref = useRef<HTMLButtonElement>(null)
+  const ref = useRef<HTMLElement>(null)
 
   useEffect(() => {
     if (active) ref.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   }, [active])
 
   return (
-    <button
+    <article
       ref={ref}
-      type="button"
-      onClick={onSelect}
       className={clsx(
         'w-full rounded-xl border p-3 text-left transition-all duration-200',
         active
@@ -41,32 +54,34 @@ function FindingCard({
             </span>
             <span className="text-[11.5px] text-slate-400">· {finding.scenario}</span>
             {finding.llm_verified && (
-              <span className="rounded bg-risk-low/15 px-1.5 py-[1px] text-[10px] text-risk-low">LLM 复核 ✓</span>
+              <span className="rounded bg-risk-low/15 px-1.5 py-[1px] text-[10px] text-risk-low">AI 已复核</span>
             )}
             {finding.provisional && !finding.llm_verified && (
               <span className="rounded bg-risk-medium/15 px-1.5 py-[1px] text-[10px] text-risk-medium">
-                规则初筛 · 复核中
+                初筛结果
               </span>
             )}
-            <span className="ml-auto shrink-0 text-[10.5px] text-slate-500">置信度 {finding.confidence}</span>
+            <span className="shrink-0 text-xs text-slate-300">{finding.risk_level_name}</span>
           </div>
 
-          <p className="mt-1.5 text-[12.8px] leading-[1.75] text-slate-200">{finding.advice}</p>
+          <p className="mt-3 text-xs font-semibold text-slate-400">合同摘录</p>
+          <blockquote className="mt-1 whitespace-pre-wrap break-words rounded-lg border-l-2 border-sky-300/60 bg-black/15 p-2.5 text-sm leading-relaxed text-slate-200">{finding.evidence_quote || finding.clause_excerpt}</blockquote>
+          <p className="mt-3 text-xs font-semibold text-slate-400">需要留意什么</p>
+          <p className="mt-1 break-words text-sm leading-relaxed text-slate-200">{finding.advice}</p>
 
-          <div className="mt-2 space-y-1.5">
+          <details className="mt-3 rounded-lg border border-white/10 px-2.5 py-2">
+            <summary className="cursor-pointer text-xs font-semibold text-sky-200">相关法律资料 · {finding.citations.length} 条</summary>
+            <p className="my-2 text-xs leading-5 text-slate-300">以下为检索到的相关资料，不等同于对本条款效力的认定。</p>
             {finding.citations.map((citation) => (
               <div
                 key={citation.law_id}
-                className="rounded-md border-l-2 border-accent bg-white/[0.03] px-2.5 py-1.5"
+                className="mb-2 rounded-md border-l-2 border-accent bg-white/[0.03] px-2.5 py-1.5"
               >
                 <div className="flex items-center gap-1.5 text-[11.5px] font-medium text-accent-soft">
                   <BookOpen className="h-3 w-3" />
                   {citation.law_name} {citation.article}
-                  <span className="ml-auto font-mono text-[10px] text-slate-500">
-                    {citation.law_id} · 相关度 {citation.score.toFixed(2)}
-                  </span>
                 </div>
-                <p className="mt-1 line-clamp-4 text-[11.5px] leading-relaxed text-slate-400">{citation.text}</p>
+                <p className="mt-1 break-words text-xs leading-relaxed text-slate-300">{citation.text}</p>
                 {citation.matched_keywords.length > 0 && (
                   <div className="mt-1 flex flex-wrap gap-1">
                     {citation.matched_keywords.slice(0, 4).map((keyword) => (
@@ -78,7 +93,7 @@ function FindingCard({
                 )}
               </div>
             ))}
-          </div>
+          </details>
 
           {finding.extra_checks.length > 0 && (
             <div className="mt-2 space-y-1">
@@ -90,26 +105,40 @@ function FindingCard({
               ))}
             </div>
           )}
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button type="button" className="btn-ghost min-h-9" aria-pressed={active} onClick={onSelect}>定位原文</button>
+            {completed && <button type="button" className="btn-ghost min-h-9" onClick={onShowTools}>查看协商话术</button>}
+          </div>
         </div>
       </div>
-    </button>
+    </article>
   )
 }
 
-export function FindingPane() {
+export function FindingPane({ onShowTools, onShowClause }: { onShowTools: () => void; onShowClause: () => void }) {
   const findings = useReviewStore((s) => s.findings)
   const result = useReviewStore((s) => s.result)
   const selected = useReviewStore((s) => s.selected)
   const select = useReviewStore((s) => s.select)
   const phase = useReviewStore((s) => s.phase)
   const streaming = useReviewStore((s) => s.streaming)
+  const [riskFilter, setRiskFilter] = useState<RiskFilter>('all')
+
+  useEffect(() => {
+    if (phase === 'reviewing') setRiskFilter('all')
+  }, [phase])
+
+  const visibleFindings = findings
+    .filter((finding) => riskFilter === 'all' || finding.risk_level === riskFilter)
+    .sort((a, b) => riskOrder[a.risk_level] - riskOrder[b.risk_level])
+  const filterEmpty = findings.length > 0 && visibleFindings.length === 0
 
   return (
     <section className="panel flex min-h-0 flex-col">
       <div className="panel-head">
         <span className="flex items-center gap-1.5">
           <ShieldAlert className="h-3.5 w-3.5 text-risk-medium" />
-          风险 · 法条依据
+          待核对的条款
         </span>
         <div className="flex items-center gap-2">
           {result && (
@@ -122,16 +151,32 @@ export function FindingPane() {
               )}
               title={result.notes.join('；')}
             >
-              {result.engine_mode === 'llm' ? 'DeepSeek 已接入' : '规则引擎模式'}
+              {result.engine_mode === 'llm' ? '含 AI 复核' : '规则结果'}
             </span>
           )}
-          {result && (
+          {(result || findings.length > 0) && (
             <span className="text-[11px] tabular-nums text-slate-400">
-              风险值 {result.risk_score} · 检出 {findings.length} 处
+              {riskFilter === 'all' ? `${findings.length} 处` : `${visibleFindings.length} / ${findings.length} 处`}
             </span>
           )}
         </div>
       </div>
+
+      {findings.length > 0 && (
+        <div role="group" aria-label="按风险等级筛选" className="flex flex-wrap gap-1 px-3 pt-2">
+          {riskFilters.map(({ value, label }) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={riskFilter === value}
+              className={clsx('btn-ghost min-h-9 px-2.5', riskFilter === value && 'border-accent/60 bg-accent/10 text-white')}
+              onClick={() => setRiskFilter(value)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {result?.injection.detected && (
         <div className="mx-3 mt-2 rounded-lg border border-risk-high/40 bg-risk-high/[0.1] px-3 py-2 text-[11.5px] leading-relaxed text-risk-high">
@@ -141,29 +186,39 @@ export function FindingPane() {
       )}
 
       <div className="scroll-area flex-1 space-y-2 p-3">
-        {findings.length === 0 && (
+        {visibleFindings.length === 0 && (
           <div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center">
-            {streaming ? (
+            {filterEmpty ? (
               <>
-                <div className="h-8 w-8 animate-spin rounded-full border-2 border-accent/30 border-t-accent" />
-                <p className="text-[12.5px] text-slate-500">正在逐条复核条款…</p>
+                <ShieldAlert className="h-8 w-8 text-slate-700" aria-hidden="true" />
+                <p role="status" className="text-[12.5px] text-slate-500">
+                  {streaming ? '目前没有符合筛选条件的条款，审查仍在进行' : '没有符合筛选条件的条款'}
+                </p>
+                <button type="button" className="btn-ghost min-h-9" onClick={() => setRiskFilter('all')}>查看全部</button>
+              </>
+            ) : streaming ? (
+              <>
+                <div aria-hidden="true" className="h-8 w-8 animate-spin rounded-full border-2 border-accent/30 border-t-accent" />
+                <p role="status" className="text-[12.5px] text-slate-500">正在逐条复核条款…</p>
               </>
             ) : (
               <>
-                <ShieldAlert className="h-8 w-8 text-slate-700" />
-                <p className="text-[12.5px] leading-relaxed text-slate-500">
+                <ShieldAlert className="h-8 w-8 text-slate-700" aria-hidden="true" />
+                <p role="status" className="text-[12.5px] leading-relaxed text-slate-500">
                   {phase === 'done' ? '未发现明显风险条款，仍建议逐条核对' : '审查完成后，风险条款与法条依据会出现在这里'}
                 </p>
               </>
             )}
           </div>
         )}
-        {findings.map((finding) => (
+        {visibleFindings.map((finding) => (
           <FindingCard
             key={finding.clause_index}
             finding={finding}
             active={selected === finding.clause_index}
-            onSelect={() => select(selected === finding.clause_index ? null : finding.clause_index)}
+            completed={phase === 'done'}
+            onSelect={() => { select(finding.clause_index); onShowClause() }}
+            onShowTools={() => { select(finding.clause_index); onShowTools() }}
           />
         ))}
       </div>

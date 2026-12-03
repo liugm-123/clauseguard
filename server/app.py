@@ -168,7 +168,7 @@ class Handler(BaseHTTPRequestHandler):
                 text = (body.get("text") or "").strip()
                 if len(text) < 20:
                     return self.send_json({"error": "合同内容太短，无法审查"}, 400)
-                return self.send_json(engine.review(text))
+                return self.send_json(engine.review(text, allow_ai=body.get("allow_ai") is True))
 
             if path == "/api/review/stream":
                 return self.review_stream(body)
@@ -191,6 +191,9 @@ class Handler(BaseHTTPRequestHandler):
                                      200 if res["ok"] else 400)
 
             return self.send_json({"error": "not found"}, 404)
+        except engine.ReviewLimitError as exc:
+            return self.send_json({"error": str(exc), "code": exc.code,
+                                   "actual": exc.actual, "limit": exc.limit}, 413)
         except Exception as exc:  # 对外兜底：永不 500 空响应
             return self.send_json({"error": f"{type(exc).__name__}: {exc}"}, 500)
 
@@ -199,18 +202,28 @@ class Handler(BaseHTTPRequestHandler):
         text = (body.get("text") or "").strip()
         if len(text) < 20:
             return self.send_json({"error": "合同内容太短，无法审查"}, 400)
-        self.start_sse()
+        started = False
+
+        def emit(event: str, data):
+            nonlocal started
+            if not started:
+                self.start_sse()
+                started = True
+            self.sse(event, data)
+
         try:
-            engine.review(text, emit=self.sse)
+            engine.review(text, emit=emit, allow_ai=body.get("allow_ai") is True)
             self.sse("done", {"ok": True})
         except Exception as exc:
+            if not started:
+                raise
             self.sse("error", {"message": f"{type(exc).__name__}: {exc}"})
 
     def letter_stream(self, body: dict):
         self.start_sse()
         try:
-            messages = engine.build_letter_messages(body)
-            if llm.available():
+            if body.get("allow_ai") is True and body.get("engine_mode") == "llm" and llm.available():
+                messages = engine.build_letter_messages(body)
                 for piece in llm.stream_chat(messages, temperature=0.5):
                     self.sse("token", {"text": piece})
                 mode = "llm"

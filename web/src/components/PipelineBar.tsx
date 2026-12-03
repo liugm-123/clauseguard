@@ -31,11 +31,11 @@ export function PipelineBar() {
 
   return (
     <section className="px-4 pt-3 md:px-6">
-      <div className="panel overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2">
+      <details key={phase} className="panel">
+        <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 px-4 py-3">
           <div className="flex items-center gap-2 text-[12px] font-medium text-accent-soft">
             <Cpu className="h-3.5 w-3.5 shrink-0" />
-            <span className="whitespace-nowrap">{streaming ? 'Agent 工作流执行中' : 'Agent 工作流已完成'}</span>
+            <span className="whitespace-nowrap">{streaming ? '正在检查合同' : '查看审查过程'}</span>
             {result && (
               <span className="hidden truncate text-slate-500 md:inline">
                 · {result.stats.elapsed_ms} ms · {result.retrieval.method}
@@ -43,7 +43,7 @@ export function PipelineBar() {
             )}
           </div>
           <div className="flex items-center gap-2 text-[11px] text-slate-500">
-            <span className="tabular-nums">{doneCount}/8 步</span>
+            <span className="tabular-nums">{doneCount}/{expected} 步 · 含跳过项</span>
             <div className="h-1 w-24 overflow-hidden rounded-full bg-white/10">
               <div
                 className="h-full rounded-full bg-gradient-to-r from-accent to-risk-low transition-all duration-500"
@@ -51,10 +51,10 @@ export function PipelineBar() {
               />
             </div>
           </div>
-        </div>
+        </summary>
 
         <div className="flex flex-wrap gap-1.5 px-4 pb-3">
-          {steps.map((step, i) => (
+          {steps.map((step) => (
             <div key={step.id} className="group relative">
               <div
                 className={clsx(
@@ -73,7 +73,6 @@ export function PipelineBar() {
                   {step.detail}
                 </div>
               )}
-              {i === steps.length - 1 && null}
             </div>
           ))}
         </div>
@@ -101,7 +100,7 @@ export function PipelineBar() {
             ))}
           </div>
         )}
-      </div>
+      </details>
     </section>
   )
 }

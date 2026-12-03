@@ -81,6 +81,19 @@ class ApiTest(unittest.TestCase):
         status, data = json_request("POST", "/api/review", {"text": "太短"})
         self.assertEqual(status, 400)
 
+    def test_review_limits_reject_with_json_on_both_routes(self):
+        cases = (
+            ("甲" * 20001, "text_too_long", 20001, 20000),
+            ("\n\n".join(["甲乙双方遵守约定。"] * 81), "too_many_clauses", 81, 80),
+        )
+        for path in ("/api/review", "/api/review/stream"):
+            for text, code, actual, limit in cases:
+                with self.subTest(path=path, code=code):
+                    status, data = json_request("POST", path, {"text": text})
+                    self.assertEqual(status, 413)
+                    self.assertEqual((data["code"], data["actual"], data["limit"]), (code, actual, limit))
+                    self.assertNotIn("findings", data)
+
     def test_review_stream(self):
         text = open(os.path.join(DATA, "contracts", "rental_toxic.txt"), encoding="utf-8").read()
         status, raw = request("POST", "/api/review/stream", {"text": text})
@@ -102,6 +115,8 @@ class ApiTest(unittest.TestCase):
                                     {"monthly_rent": 2000, "penalty_months": 3})
         self.assertEqual(status, 200)
         self.assertEqual(data["actual_penalty"], 6000)
+        self.assertIsNone(data["actual_loss"])
+        self.assertIsNone(data["excess"])
 
     def test_mcp_jsonrpc(self):
         _, data = json_request("POST", "/api/mcp", {"jsonrpc": "2.0", "id": 1, "method": "tools/list"})

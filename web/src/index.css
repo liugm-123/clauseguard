@@ -20,19 +20,78 @@ body,
 
 body {
   @apply bg-ink-900 text-slate-100 font-sans antialiased;
-  background-image:
-    radial-gradient(1200px 600px at 12% -10%, rgba(79, 124, 255, 0.13), transparent 60%),
-    radial-gradient(900px 500px at 92% 0%, rgba(78, 203, 143, 0.08), transparent 55%);
-  background-attachment: fixed;
+  background-color: #101722;
+}
+
+.welcome {
+  border-color: #344157;
+  background: linear-gradient(115deg, #141f31 40%, #202e42);
+}
+
+.welcome-preview {
+  background: #f8f4eb;
+  border-color: #ded6c7;
+  box-shadow: 0 16px 36px -25px #000;
+}
+
+.editorial-title {
+  font-family: 'Noto Serif SC', 'Songti SC', SimSun, serif;
+}
+
+.scenario-active {
+  border-color: #b69b67;
+  background: #302c29;
+  color: #f2ddb1;
+}
+
+.brand-icon {
+  background: #253953;
+  border: 1px solid #57708c;
+}
+
+.report-summary {
+  background: #19263a;
+}
+
+.guide[open] .guide-chevron {
+  transform: rotate(180deg);
+}
+
+.guide > summary::-webkit-details-marker {
+  display: none;
+}
+
+:where(button, a, select, textarea, input, summary):focus-visible {
+  outline: 2px solid #93c5fd;
+  outline-offset: 2px;
+}
+
+@media (min-width: 1024px) {
+  .review-workspace {
+    height: clamp(28rem, 65dvh, 54rem);
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .review-workspace > div > .panel {
+    height: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 @layer components {
   .panel {
-    @apply rounded-xl border border-white/[0.07] bg-[#171e2e]/85 shadow-panel backdrop-blur;
+    @apply rounded-xl border border-[#344157] bg-[#182232];
   }
 
   .panel-head {
-    @apply flex items-center justify-between gap-2 border-b border-white/[0.07] px-4 py-3 text-[13px] font-semibold;
+    @apply flex flex-wrap items-center justify-between gap-2 border-b border-[#344157] px-4 py-3 text-sm font-semibold;
   }
 
   .btn {
@@ -41,8 +100,7 @@ body {
   }
 
   .btn-primary {
-    @apply btn bg-accent text-white shadow-[0_6px_20px_-8px_rgba(79,124,255,.9)]
-           hover:bg-accent-deep active:scale-[.98];
+    @apply btn border border-[#557ab7] bg-[#345b98] text-white hover:bg-[#3b67a8];
   }
 
   .btn-ghost {
@@ -118,5 +176,16 @@ mark.evidence {
 @media print {
   body {
     background: #fff;
+    color: #182230;
+  }
+
+  #root {
+    display: none;
+  }
+
+  body::before {
+    display: block;
+    margin: 18mm;
+    content: '为避免打印合同原文，请在契约哨兵的报告总览中使用「打印摘要 / 另存为 PDF」。';
   }
 }

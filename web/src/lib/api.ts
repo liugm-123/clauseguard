@@ -17,8 +17,8 @@ export async function getSamples(): Promise<Sample[]> {
   return (await res.json()) as Sample[]
 }
 
-export async function getSample(name: string): Promise<string> {
-  const res = await fetch(`/api/sample?name=${encodeURIComponent(name)}`)
+export async function getSample(name: string, signal?: AbortSignal): Promise<string> {
+  const res = await fetch(`/api/sample?name=${encodeURIComponent(name)}`, { signal })
   if (!res.ok) throw new Error(await readError(res))
   const data = (await res.json()) as { text: string }
   return data.text
@@ -64,141 +64,153 @@ interface SseHandlers {
   onError?: (message: string) => void
 }
 
-async function consumeSse(url: string, body: unknown, handlers: SseHandlers, signal?: AbortSignal) {
+async function consumeSse(
+  url: string,
+  body: unknown,
+  onEvent: (event: string, data: string) => void,
+  interrupted: string,
+  signal?: AbortSignal,
+) {
   const res = await fetch(url, {
     method: 'POST',
     headers: JSON_HEADERS,
     body: JSON.stringify(body),
     signal,
   })
-  if (!res.ok || !res.body) {
-    throw new Error(await readError(res))
-  }
+  if (!res.ok) throw new Error(await readError(res))
+  if (!res.body) throw new Error(interrupted)
 
   const reader = res.body.getReader()
   const decoder = new TextDecoder('utf-8')
   let buffer = ''
+  let event = 'message'
+  let dataLines: string[] = []
 
-  const dispatch = (event: string, data: string) => {
-    let payload: unknown = data
-    try {
-      payload = JSON.parse(data)
-    } catch {
-      /* 非 JSON 的 data 原样透传 */
+  try {
+    for (;;) {
+      signal?.throwIfAborted()
+      const { value, done } = await reader.read().catch(() => {
+        signal?.throwIfAborted()
+        throw new Error(interrupted)
+      })
+      signal?.throwIfAborted()
+      buffer += done ? decoder.decode() : decoder.decode(value, { stream: true })
+      const lineBreak = /\r\n|\r|\n/g
+      let start = 0
+      for (let match = lineBreak.exec(buffer); match; match = lineBreak.exec(buffer)) {
+        if (!done && match[0] === '\r' && lineBreak.lastIndex === buffer.length) break
+        const line = buffer.slice(start, match.index)
+        start = lineBreak.lastIndex
+        if (!line) {
+          if (dataLines.length) {
+            signal?.throwIfAborted()
+            onEvent(event, dataLines.join('\n'))
+            if (event === 'done' || event === 'error') return
+          }
+          event = 'message'
+          dataLines = []
+          continue
+        }
+        const separator = line.indexOf(':')
+        const field = separator < 0 ? line : line.slice(0, separator)
+        const data = separator < 0 ? '' : line.slice(separator + 1).replace(/^ /, '')
+        if (field === 'event') event = data
+        else if (field === 'data') dataLines.push(data)
+      }
+      if (done) throw new Error(interrupted)
+      buffer = buffer.slice(start)
     }
+  } finally {
+    void reader.cancel().catch(() => undefined)
+    reader.releaseLock()
+  }
+}
+
+function errorMessage(payload: unknown, fallback: string) {
+  if (typeof payload === 'string') return payload || fallback
+  const message = (payload as { message?: unknown } | null)?.message
+  return typeof message === 'string' && message ? message : fallback
+}
+
+function dispatchError(data: string, fallback: string, onError?: (message: string) => void) {
+  let payload: unknown = data
+  try {
+    payload = JSON.parse(data)
+  } catch {
+    payload = data
+  }
+  const message = errorMessage(payload, fallback)
+  if (onError) onError(message)
+  else throw new Error(message)
+}
+
+export interface ReviewOptions {
+  allowAI?: boolean
+}
+
+export async function streamReview(text: string, handlers: SseHandlers, signal?: AbortSignal, options?: ReviewOptions) {
+  await consumeSse('/api/review/stream', { text, allow_ai: options?.allowAI === true }, (event, data) => {
     switch (event) {
       case 'step':
-        handlers.onStep?.(payload as Step)
+        handlers.onStep?.(JSON.parse(data) as Step)
         break
       case 'tool':
-        handlers.onTool?.(payload as ToolCall)
+        handlers.onTool?.(JSON.parse(data) as ToolCall)
         break
       case 'clauses':
-        handlers.onClauses?.(payload as Clause[])
+        handlers.onClauses?.(JSON.parse(data) as Clause[])
         break
       case 'finding':
-        handlers.onFinding?.(payload as Finding)
+        handlers.onFinding?.(JSON.parse(data) as Finding)
         break
       case 'result':
-        handlers.onResult?.(payload as ReviewResult)
+        handlers.onResult?.(JSON.parse(data) as ReviewResult)
         break
       case 'done':
-        handlers.onDone?.(payload)
+        handlers.onDone?.(JSON.parse(data))
         break
       case 'error':
-        handlers.onError?.((payload as { message?: string }).message || '审查失败')
+        dispatchError(data, '审查失败', handlers.onError)
         break
       default:
         break
     }
-  }
+  }, '审查连接提前中断，未收到完整报告，请重试', signal)
+}
 
-  for (;;) {
-    const { value, done } = await reader.read()
-    if (done) break
-    buffer += decoder.decode(value, { stream: true })
-    let sep = buffer.indexOf('\n\n')
-    while (sep >= 0) {
-      const frame = buffer.slice(0, sep)
-      buffer = buffer.slice(sep + 2)
-      let event = 'message'
-      const dataLines: string[] = []
-      for (const line of frame.split('\n')) {
-        if (line.startsWith('event:')) event = line.slice(6).trim()
-        else if (line.startsWith('data:')) dataLines.push(line.slice(5).trim())
-      }
-      if (dataLines.length) dispatch(event, dataLines.join('\n'))
-      sep = buffer.indexOf('\n\n')
+interface LetterPayload {
+  category_name: ReviewResult['category_name']
+  engine_mode: ReviewResult['engine_mode']
+  allow_ai?: boolean
+  findings: (Pick<Finding, 'clause_title' | 'advice' | 'risk_level_name'> & {
+    citations: Pick<Finding['citations'][number], 'law_name' | 'article'>[]
+  })[]
+}
+
+interface LetterHandlers {
+  onToken?: (text: string) => void
+  onDone?: (mode: 'llm' | 'template') => void
+  onError?: (message: string) => void
+}
+
+export async function streamLetterTokens(body: LetterPayload, handlers: LetterHandlers, signal?: AbortSignal) {
+  await consumeSse('/api/letter/stream', {
+    ...body,
+    allow_ai: body.engine_mode === 'llm' && body.allow_ai === true,
+  }, (event, data) => {
+    if (event === 'token') {
+      const payload = JSON.parse(data) as { text?: string } | null
+      if (typeof payload?.text === 'string') handlers.onToken?.(payload.text)
+    } else if (event === 'done') {
+      const payload = JSON.parse(data) as { mode?: string } | null
+      if (payload?.mode !== 'llm' && payload?.mode !== 'template') throw new Error('协商函生成模式无效，请重试')
+      handlers.onDone?.(payload.mode)
+    } else if (event === 'error') {
+      dispatchError(data, '生成失败', handlers.onError)
     }
-  }
+  }, '协商函生成中断，未收到完整内容，请关闭后重试', signal)
 }
 
-export async function streamReview(text: string, handlers: SseHandlers, signal?: AbortSignal) {
-  await consumeSse('/api/review/stream', { text }, handlers, signal)
-}
-
-export async function streamLetter(
-  body: unknown,
-  handlers: { onToken?: (text: string) => void; onDone?: (mode: string) => void; onError?: (msg: string) => void },
-  signal?: AbortSignal,
-) {
-  await consumeSse(
-    '/api/letter/stream',
-    body,
-    {
-      onDone: (payload) => handlers.onDone?.((payload as { mode?: string }).mode || 'llm'),
-      onError: handlers.onError,
-      onResult: () => undefined,
-      onStep: () => undefined,
-      onTool: () => undefined,
-      onFinding: () => undefined,
-    },
-    signal,
-  )
-  // 说明：token 事件由 consumeSse 的 data 分支原样透传，这里单独处理
-}
-
-/** 协商函专用：复用 consumeSse 但把 token 事件转给调用方。 */
-export async function streamLetterTokens(
-  body: unknown,
-  handlers: { onToken?: (text: string) => void; onDone?: (mode: string) => void; onError?: (msg: string) => void },
-  signal?: AbortSignal,
-) {
-  const res = await fetch('/api/letter/stream', {
-    method: 'POST',
-    headers: JSON_HEADERS,
-    body: JSON.stringify(body),
-    signal,
-  })
-  if (!res.ok || !res.body) throw new Error(await readError(res))
-  const reader = res.body.getReader()
-  const decoder = new TextDecoder('utf-8')
-  let buffer = ''
-  for (;;) {
-    const { value, done } = await reader.read()
-    if (done) break
-    buffer += decoder.decode(value, { stream: true })
-    let sep = buffer.indexOf('\n\n')
-    while (sep >= 0) {
-      const frame = buffer.slice(0, sep)
-      buffer = buffer.slice(sep + 2)
-      let event = 'message'
-      const dataLines: string[] = []
-      for (const line of frame.split('\n')) {
-        if (line.startsWith('event:')) event = line.slice(6).trim()
-        else if (line.startsWith('data:')) dataLines.push(line.slice(5).trim())
-      }
-      if (!dataLines.length) {
-        sep = buffer.indexOf('\n\n')
-        continue
-      }
-      const payload = JSON.parse(dataLines.join('\n')) as { text?: string; mode?: string; message?: string }
-      if (event === 'token') handlers.onToken?.(payload.text || '')
-      else if (event === 'done') handlers.onDone?.(payload.mode || 'llm')
-      else if (event === 'error') handlers.onError?.(payload.message || '生成失败')
-      sep = buffer.indexOf('\n\n')
-    }
-  }
-}
+export const streamLetter = streamLetterTokens
 
 export type { Clause, Finding, ReviewResult, Sample, Step, ToolCall }

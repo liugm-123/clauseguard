@@ -72,11 +72,9 @@ def validate_citations(cited_ids, candidates) -> list[str]:
 
 
 def evidence_supported(quote: str, clause_text: str) -> bool:
-    """证据摘录必须能在原条款中找到（去空白后做子串比对），防止模型编造条款。"""
-    q = re.sub(r"\s+", "", quote or "")
-    if len(q) < 4:
-        return False
-    return q in re.sub(r"\s+", "", clause_text or "")
+    """证据须含至少 8 个非空白字符，并逐字匹配原条款的连续片段。"""
+    return (isinstance(quote, str) and len(re.sub(r"\s+", "", quote)) >= 8
+            and quote in (clause_text or ""))
 
 
 # --------------------------------------------------------------------------- #

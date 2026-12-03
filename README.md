@@ -170,7 +170,7 @@ cd clauseguard
 cp .env.example .env      # Windows: copy .env.example .env
 # 编辑 .env，填入 CLAUSEGUARD_API_KEY（DeepSeek）与 CLAUSEGUARD_VISION_API_KEY（智谱）
 
-# 2. 构建前端（只需一次，产物在 web/dist；仓库已包含构建产物，可跳过）
+# 2. 构建前端（产物在 web/dist，修改源码后必须重新构建）
 npm --prefix web install
 npm --prefix web run build
 
@@ -206,13 +206,25 @@ docker run -p 8000:8000 --env-file .env clauseguard
 ### 运行测试
 
 ```bash
-# 后端：55 个用例（单元 + 接口 + SSE + MCP），不消耗任何 API 额度
+# 后端：单元 + 接口 + SSE + MCP
 cd server && python -m unittest discover -s tests -t . -v
 
-# 前端：类型检查 + 构建
+# 回到仓库根目录后，执行前端类型检查 + 构建
+cd ..
 npm --prefix web run typecheck
 npm --prefix web run build
 ```
+
+### 赛前验收
+
+- 无模型配置也应能完成主流程：审查租房示例 → 定位原文 → 查看相关法律资料 → 查看并复制话术 → 生成模板协商函。
+- 切换首页四类示例，核对预览原句和载入正文一致；筛选高风险及空结果，再下载脱敏摘要，确认仅包含汇总计数，不含合同原文或建议。
+- 从报告总览打开「打印摘要 / 另存为 PDF」，检查 A4 预览是否完整、是否排除合同摘录和条款标题；用窄屏核对顶部「使用说明」可展开并定位到数据说明区域。
+- 正在审查时点击「取消审查」，应立即退出等待状态且保留正文；重新提交后不得出现上一次审查的结果。
+- 有模型配置时，「规则审查」和快捷键仍不调用外部模型；「AI 审查」及照片识别会在发送前提示数据用途。API 使用布尔值 `allow_ai: true` 显式开启文本审查的模型调用。
+- 审完后修改合同，应清除旧报告；在审查过程中断开连接，应提示重试并保留正文。超过 20,000 字符或 80 个切分单元应提示拆分，而不是返回不完整的报告。
+- 月租 3000 元、违约金 2 个月：应显示约定金额 6000 元，未填写实际损失时不作比较。另在窄屏和现场投影尺寸下走一遍主流程。
+- 公开人工标注样本的评分说明见 [小样本评测](server/tests/annotated_eval.md)。公开样本不算盲测，也不能直接代表真实合同准确率。
 
 ---
 

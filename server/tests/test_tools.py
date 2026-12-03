@@ -10,20 +10,29 @@ import tools  # noqa: E402
 
 
 class PenaltyTest(unittest.TestCase):
-    def test_excessive_penalty(self):
+    def test_penalty_without_actual_loss(self):
         data = tools.call_tool("penalty_calc", {"monthly_rent": 2000, "penalty_months": 6})
         self.assertEqual(data["actual_penalty"], 12000)
-        self.assertEqual(data["benchmark"], 2000)
-        self.assertEqual(data["excess"], 10000)
-        self.assertFalse(data["reasonable"])
+        self.assertIsNone(data["actual_loss"])
+        self.assertIsNone(data["excess"])
+        self.assertNotIn("benchmark", data)
+        self.assertNotIn("reasonable", data)
 
-    def test_reasonable_penalty(self):
-        data = tools.call_tool("penalty_calc", {"monthly_rent": 2000, "penalty_months": 1})
-        self.assertTrue(data["reasonable"])
+    def test_penalty_with_explicit_loss(self):
+        for loss, excess in ((0, 12000), (4000, 8000), (13000, 0)):
+            with self.subTest(loss=loss):
+                data = tools.call_tool("penalty_calc", {
+                    "monthly_rent": 2000, "penalty_months": 6, "actual_loss": loss,
+                })
+                self.assertEqual(data["actual_loss"], loss)
+                self.assertEqual(data["excess"], excess)
 
     def test_invalid_input(self):
-        with self.assertRaises(ValueError):
-            tools.call_tool("penalty_calc", {"monthly_rent": 0, "penalty_months": 1})
+        for args in ({"monthly_rent": 0, "penalty_months": 1}, {"monthly_rent": 1000},
+                     {"monthly_rent": 1000, "penalty_months": True},
+                     {"monthly_rent": 1000, "penalty_months": 1, "actual_loss": float("nan")}):
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                tools.call_tool("penalty_calc", args)
 
 
 class LawSearchToolTest(unittest.TestCase):
