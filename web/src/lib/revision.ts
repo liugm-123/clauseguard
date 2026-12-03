@@ -24,7 +24,7 @@ const RULES: Rule[] = [
     note: '违约金应以实际损失为限，过高的部分法院可能不予支持。',
   },
   {
-    match: /单方|调岗|调整|涨租|变更/,
+    match: /单方|调岗|调整|涨租|上调|变更|解除/,
     text: '甲方调整岗位、工作地点、租金或薪酬标准，应经乙方书面同意；未取得同意的，仍按原约定履行。',
     note: '删除“单方调整、无条件服从”一类表述，改为协商一致。',
   },
@@ -71,10 +71,93 @@ const RULES: Rule[] = [
 ]
 
 export function suggestRevision(finding: Finding): RevisionSuggestion {
-  const haystack = `${finding.scenario} ${finding.clause_title} ${finding.advice}`
-  const rule = RULES.find((item) => item.match.test(haystack))
+  const rule = findRule(finding)
   if (rule) return { text: rule.text, note: rule.note }
   return { text: '', note: finding.advice }
+}
+
+export interface RevisionPlan extends RevisionSuggestion {
+  /** 是否可一键替换 */
+  replaceable: boolean
+  /** 被替换的原句（无匹配时为空） */
+  before: string
+  /** 替换后的句子 */
+  after: string
+  /** 替换后的完整条款文本 */
+  clause: string
+}
+
+function findRule(finding: Finding): Rule | undefined {
+  const haystack = `${finding.scenario} ${finding.clause_title} ${finding.advice}`
+  return RULES.find((item) => item.match.test(haystack))
+}
+
+function splitTitle(clauseText: string): { title: string; body: string } {
+  const lines = clauseText.split('\n')
+  if (/^\s*第[一二三四五六七八九十百零〇\d]+条/.test(lines[0] ?? '')) {
+    return { title: lines[0].trim(), body: lines.slice(1).join('\n').trim() }
+  }
+  return { title: '', body: clauseText.trim() }
+}
+
+function splitSentences(body: string): string[] {
+  return body.match(/[^。；;！？\n]+[。；;！？]?/g)?.map((item) => item.trim()).filter(Boolean) ?? []
+}
+
+function fillAmounts(template: string, source: string): string {
+  const amount = source.match(/(\d[\d,.]*)\s*元/)
+  if (amount) return template.replace('〔金额〕', `${amount[1]} 元`)
+  // 找不到金额时，去掉带占位符的那一句，避免把「____ 元」写进合同
+  return template.replace(/[^。；]*〔金额〕[^。；]*[。；]?/g, '').trim()
+}
+
+function dropDuplicateAmount(text: string, body: string): string {
+  const first = text.match(/^[^。；]*[。；]/)?.[0] ?? ''
+  if (!first || !/押金|违约金/.test(first)) return text
+  const amount = first.match(/\d[\d,.]*\s*元/)
+  if (!amount) return text
+  const normalized = amount[0].replace(/\s+/g, '')
+  if (body.replace(/\s+/g, '').includes(normalized)) return text.slice(first.length).trim()
+  return text
+}
+
+/** 生成「一键替换」方案：定位风险句，用建议句替换，保留条款标题与其余内容。 */
+export function planRevision(clauseText: string, finding: Finding): RevisionPlan {
+  const suggestion = suggestRevision(finding)
+  const { title, body } = splitTitle(clauseText)
+  const sentences = splitSentences(body)
+  const rule = findRule(finding)
+  const riskWords = /视情况|酌情|决定是否|不予|概不|自行承担|无条件|视为|单方|有权/
+
+  const candidates = rule ? sentences.filter((sentence) => rule.match.test(sentence)) : []
+  const quote = finding.evidence_quote?.trim() ?? ''
+  const byQuote = quote ? sentences.find((sentence) => sentence.includes(quote)) : undefined
+  const risky = byQuote
+    ?? candidates.find((sentence) => riskWords.test(sentence))
+    ?? candidates[0]
+
+  const filled = suggestion.text ? fillAmounts(suggestion.text, `${title}\n${body}`) : ''
+  const after = filled ? dropDuplicateAmount(filled, body) : ''
+
+  if (!suggestion.text) {
+    return { ...suggestion, replaceable: false, before: '', after: '', clause: clauseText }
+  }
+
+  let replacedBody: string
+  let before = ''
+  if (risky) {
+    before = risky
+    const position = body.indexOf(risky)
+    replacedBody = position >= 0
+      ? `${body.slice(0, position)}${after}${body.slice(position + risky.length)}`
+      : `${body}\n${after}`
+  } else {
+    before = sentences[0] ?? body
+    replacedBody = `${body}\n${after}`
+  }
+
+  const clause = title ? `${title}\n${replacedBody.trim()}` : replacedBody.trim()
+  return { ...suggestion, replaceable: clause !== clauseText, before, after, clause }
 }
 
 export function riskOrder(level: string): number {

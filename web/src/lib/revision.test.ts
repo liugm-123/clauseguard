@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { suggestRevision } from './revision'
+import { planRevision, suggestRevision } from './revision'
 import type { Finding } from './types'
 
 function finding(overrides: Partial<Finding>): Finding {
@@ -43,5 +43,41 @@ describe('suggestRevision', () => {
     const suggestion = suggestRevision(finding({ scenario: '其他问题', advice: '请律师核对' }))
     expect(suggestion.text).toBe('')
     expect(suggestion.note).toBe('请律师核对')
+  })
+})
+
+describe('planRevision', () => {
+  const clause = `第三条 租金及押金
+房屋月租金为人民币 2000 元，按季度支付。乙方应在签约时向甲方支付押金人民币 4000 元。合同期满退房时，甲方验收房屋后视房屋状况决定是否退还押金及退还金额。`
+
+  it('替换风险句并保留条款标题、金额与其余内容', () => {
+    const plan = planRevision(clause, finding({
+      clause_title: '第三条 租金及押金',
+      scenario: '押金不退 / 押金扣除模糊',
+      evidence_quote: '视房屋状况决定是否退还押金',
+    }))
+    expect(plan.replaceable).toBe(true)
+    expect(plan.clause.startsWith('第三条 租金及押金')).toBe(true)
+    expect(plan.clause).toContain('2000 元')
+    expect(plan.clause).toContain('4000 元')
+    expect(plan.clause).toContain('7 日内')
+    expect(plan.clause).not.toContain('视房屋状况决定是否退还')
+    expect(plan.clause).not.toContain('____')
+    expect(plan.clause).not.toContain('〔')
+  })
+
+  it('违约金条款按句替换，其他句子保留', () => {
+    const text = `第五条 违约责任
+乙方应按时支付租金。乙方提前退租的，须支付违约金 6 个月租金。甲方有权单方解除合同。`
+    const plan = planRevision(text, finding({ scenario: '违约金过高', evidence_quote: '6 个月租金' }))
+    expect(plan.replaceable).toBe(true)
+    expect(plan.clause).toContain('乙方应按时支付租金。')
+    expect(plan.clause).toContain('30%')
+  })
+
+  it('没有可用建议时不可替换', () => {
+    const plan = planRevision(clause, finding({ scenario: '未知风险', advice: '咨询律师' }))
+    expect(plan.replaceable).toBe(false)
+    expect(plan.clause).toBe(clause)
   })
 })

@@ -961,6 +961,91 @@ body {
   padding: .6rem .8rem;
 }
 
+.revision-plan {
+  margin-top: .9rem;
+  border-radius: 12px;
+  border: 1px solid rgba(214, 189, 137, .24);
+  background: linear-gradient(180deg, rgba(214, 189, 137, .08), rgba(214, 189, 137, .03));
+  padding: .85rem 1rem 1rem;
+}
+
+.revision-plan-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: .16em;
+  color: #d8bc86;
+}
+
+.revision-compare {
+  display: grid;
+  gap: .5rem;
+  margin-top: .55rem;
+}
+
+@media (min-width: 900px) {
+  .revision-compare {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: stretch;
+  }
+}
+
+.revision-side {
+  border-radius: 9px;
+  padding: .55rem .7rem;
+  border: 1px solid rgba(148, 163, 184, .16);
+  background: rgba(9, 14, 22, .45);
+}
+
+.revision-side > span {
+  display: block;
+  font-size: 10px;
+  letter-spacing: .12em;
+  color: #8b98ad;
+}
+
+.revision-side > p {
+  margin: .3rem 0 0;
+  font-size: 12.5px;
+  line-height: 1.85;
+  color: #cbd5e1;
+  white-space: pre-wrap;
+}
+
+.revision-side-before {
+  border-left: 2px solid rgba(248, 113, 113, .55);
+}
+
+.revision-side-after {
+  border-left: 2px solid rgba(78, 203, 143, .6);
+  background: rgba(78, 203, 143, .05);
+}
+
+.revision-arrow {
+  align-self: center;
+  justify-self: center;
+  color: #7d8ba1;
+  font-size: 16px;
+}
+
+.revision-state {
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, .3);
+  padding: .15rem .6rem;
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.revision-state-ready {
+  border-color: rgba(216, 188, 134, .5);
+  color: #e6cfa1;
+}
+
+.revision-state-on {
+  border-color: rgba(78, 203, 143, .5);
+  color: #6ee7b7;
+  background: rgba(78, 203, 143, .08);
+}
+
 .revision-textarea {
   margin-top: .35rem;
   width: 100%;

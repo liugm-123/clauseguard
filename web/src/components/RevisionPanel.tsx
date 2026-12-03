@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import clsx from 'clsx'
 import { CheckCheck, FileSignature, Printer, RotateCcw, Sparkles, TriangleAlert } from 'lucide-react'
 import { buildBlocks, contractTitle } from '@/lib/contractDoc'
-import { suggestRevision } from '@/lib/revision'
+import { planRevision, suggestRevision } from '@/lib/revision'
 import type { RiskLevel } from '@/lib/types'
 import { useReviewStore } from '@/store/reviewStore'
 import { useToast } from '@/store/toastStore'
@@ -28,6 +28,7 @@ export function RevisionPanel({ onRerun }: { onRerun: () => void }) {
   const activeClause = clauses.find((clause) => clause.index === selected) ?? null
   const activeFinding = result?.findings.find((finding) => finding.clause_index === selected) ?? null
   const suggestion = activeFinding ? suggestRevision(activeFinding) : null
+  const plan = activeClause && activeFinding ? planRevision(activeClause.text, activeFinding) : null
 
   useEffect(() => {
     if (selected !== null) return
@@ -42,6 +43,32 @@ export function RevisionPanel({ onRerun }: { onRerun: () => void }) {
 
   const changedCount = clauses.filter((clause) => edits[clause.index] && edits[clause.index] !== clause.text).length
   const riskCount = result?.findings.length ?? 0
+
+  const replaceActive = () => {
+    if (!activeClause || !plan?.replaceable) return
+    applyEdit(activeClause.index, plan.clause)
+    setValue(plan.clause)
+    showToast('已替换该条款并写入修订稿', 'success')
+  }
+
+  const replaceAllHigh = () => {
+    if (!result) return
+    const targets = result.findings.filter((finding) => finding.risk_level === 'high')
+    if (!targets.length) return
+    if (!window.confirm(`将用内置建议替换 ${targets.length} 条高风险条款，替换后仍可在右侧继续编辑。继续吗？`)) return
+    let count = 0
+    for (const finding of targets) {
+      const clause = clauses.find((item) => item.index === finding.clause_index)
+      if (!clause) continue
+      const current = useReviewStore.getState().edits[clause.index]
+      if (current && current !== clause.text) continue
+      const itemPlan = planRevision(clause.text, finding)
+      if (!itemPlan.replaceable) continue
+      applyEdit(clause.index, itemPlan.clause)
+      count += 1
+    }
+    showToast(count ? `已替换 ${count} 条高风险条款` : '这些条款暂无可自动替换的建议', count ? 'success' : 'info')
+  }
 
   const exportFormal = (includeNotes: boolean) => {
     const blocks = buildBlocks(draft, null)
@@ -112,6 +139,18 @@ export function RevisionPanel({ onRerun }: { onRerun: () => void }) {
     )
   }
 
+  const isEdited = Boolean(activeClause && edits[activeClause.index] && edits[activeClause.index] !== activeClause.text)
+  const appendSuggestion = () => {
+    if (!suggestion?.text) return
+    setValue((current) => `${current.trimEnd()}\n${suggestion.text}`)
+  }
+  const restoreActive = () => {
+    if (!activeClause) return
+    applyEdit(activeClause.index, activeClause.text)
+    setValue(activeClause.text)
+    showToast('已恢复该条款原文', 'info')
+  }
+
   return (
     <section className="revision-view view-enter">
       <div className="revision-head">
@@ -128,6 +167,9 @@ export function RevisionPanel({ onRerun }: { onRerun: () => void }) {
             showToast('已恢复到审查时的原文', 'info')
           }} disabled={!changedCount}>
             <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" /> 重置修改
+          </button>
+          <button type="button" className="btn-ghost min-h-10 text-xs" onClick={replaceAllHigh} disabled={!riskCount}>
+            <Sparkles className="h-3.5 w-3.5 text-[#e6cfa1]" aria-hidden="true" /> 一键替换高风险
           </button>
           <button type="button" className="btn-ghost min-h-10 text-xs" onClick={onRerun}>
             <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" /> 用修订稿重新审查
@@ -180,23 +222,48 @@ export function RevisionPanel({ onRerun }: { onRerun: () => void }) {
                     </p>
                   )}
                 </div>
-                {suggestion?.text && (
-                  <button type="button" className="btn-ghost min-h-9 text-xs" onClick={() => {
-                    setValue((current) => `${current.trimEnd()}\n${suggestion.text}`)
-                  }}>
-                    <Sparkles className="h-3.5 w-3.5 text-[#e6cfa1]" aria-hidden="true" /> 追加建议条款
-                  </button>
+                {activeFinding && (
+                  <span className={clsx('revision-state', isEdited ? 'revision-state-on' : plan?.replaceable && 'revision-state-ready')}>
+                    {isEdited ? '已替换' : plan?.replaceable ? '可一键替换' : '需人工改写'}
+                  </span>
                 )}
               </div>
 
               {activeFinding && (
-                <div className="revision-advice">
-                  <p className="text-xs leading-6 text-slate-300">{suggestion?.note || activeFinding.advice}</p>
+                <div className="revision-plan">
+                  <p className="revision-plan-label">修改方案</p>
+                  {plan?.after ? (
+                    <div className="revision-compare">
+                      <div className="revision-side revision-side-before">
+                        <span>原文</span>
+                        <p>{plan.before || activeClause.text.slice(0, 120)}</p>
+                      </div>
+                      <span className="revision-arrow" aria-hidden="true">→</span>
+                      <div className="revision-side revision-side-after">
+                        <span>建议</span>
+                        <p>{plan.after}</p>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-xs leading-6 text-slate-400">该风险暂无固定句式，可参考下面的说明自行改写。</p>
+                  )}
+                  <p className="mt-2.5 text-xs leading-6 text-slate-300">{suggestion?.note || activeFinding.advice}</p>
                   {activeFinding.citations.length > 0 && (
                     <p className="mt-1 text-[11px] leading-5 text-slate-500">
                       依据：{activeFinding.citations.map((citation) => `${citation.law_name} ${citation.article}`).join('；')}
                     </p>
                   )}
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <button type="button" className="btn-primary min-h-10 text-xs" onClick={replaceActive} disabled={!plan?.replaceable}>
+                      <Sparkles className="h-3.5 w-3.5" aria-hidden="true" /> 一键替换此条
+                    </button>
+                    {suggestion?.text && (
+                      <button type="button" className="btn-ghost min-h-10 text-xs" onClick={appendSuggestion}>只追加建议</button>
+                    )}
+                    {isEdited && (
+                      <button type="button" className="btn-ghost min-h-10 text-xs" onClick={restoreActive}>恢复原文</button>
+                    )}
+                  </div>
                 </div>
               )}
 
@@ -212,7 +279,7 @@ export function RevisionPanel({ onRerun }: { onRerun: () => void }) {
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                 <p className="text-[11px] text-slate-500">修改只写入修订稿，不会立刻覆盖原文与审查结果。</p>
                 <div className="flex gap-2">
-                  <button type="button" className="btn-ghost min-h-10 text-xs" onClick={() => setValue(activeClause.text)}>恢复本条原文</button>
+                  <button type="button" className="btn-ghost min-h-10 text-xs" onClick={restoreActive}>恢复本条原文</button>
                   <button type="button" className="btn-primary min-h-10 text-xs" onClick={() => {
                     applyEdit(activeClause.index, value.trim())
                     showToast('已写入修订稿', 'success')
