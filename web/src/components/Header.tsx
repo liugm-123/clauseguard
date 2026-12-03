@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { Camera, Loader2, Play, ShieldCheck, Sparkles } from 'lucide-react'
+import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import { ArrowLeft, Camera, Loader2, Play, ShieldCheck, Sparkles } from 'lucide-react'
 import clsx from 'clsx'
 import { visionExtract } from '@/lib/api'
 import { useReviewStore } from '@/store/reviewStore'
@@ -12,26 +12,36 @@ interface Health {
   model: string | null
 }
 
-export function Header() {
+export function Header({ onHome }: { onHome: (event: MouseEvent<HTMLAnchorElement>) => void }) {
+  const result = useReviewStore((state) => state.result)
   return (
-    <header className="flex items-center justify-between gap-3 border-b border-[#344157] px-4 py-4 md:px-6">
+    <header className="workspace-header flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 md:px-6">
       <a href="#review-main" onClick={() => document.getElementById('review-main')?.focus()} className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-[#19263a] focus:px-4 focus:py-2">跳至审查内容</a>
-      <div className="flex min-w-0 items-center gap-3">
-        <div className="brand-icon flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl">
+      <div className="flex min-w-0 items-center gap-3 py-3 sm:py-4">
+        <div className="brand-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-lg">
           <ShieldCheck className="h-6 w-6 text-[#e2cba0]" strokeWidth={1.8} aria-hidden="true" />
         </div>
         <div className="min-w-0">
-          <h1 className="text-base font-semibold leading-tight text-white sm:text-lg">契约哨兵 <span className="ml-1 font-medium text-slate-300">ClauseGuard</span></h1>
+          <h1 className="editorial-title text-lg font-semibold leading-tight text-white sm:text-xl">契约哨兵 <span className="ml-1 font-sans text-xs font-medium tracking-wide text-slate-300">ClauseGuard</span></h1>
           <p className="mt-1 text-xs leading-5 text-slate-400">合同审查工作台</p>
         </div>
       </div>
-      <a href="#review-guide" className="shrink-0 text-xs text-slate-300 underline decoration-[#a78b58] underline-offset-4" onClick={() => {
+      <nav aria-label="工作台导航" className="workspace-nav flex flex-wrap items-center gap-x-4 sm:gap-x-6">
+      <a href="?" className="gap-1.5" onClick={onHome}><ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />返回首页</a>
+      <a href="#contract-input" onClick={() => {
+        const field = document.getElementById('contract-input-text')
+        if (field?.offsetParent) field.focus({ preventScroll: true })
+        else document.getElementById('contract-input-toggle')?.focus({ preventScroll: true })
+      }}>合同编辑</a>
+      {result && <a href="#report-title" onClick={() => document.getElementById('report-title')?.focus({ preventScroll: true })}>审查报告</a>}
+      <a href="#review-guide" onClick={() => {
         const guide = document.querySelector<HTMLDetailsElement>('#review-guide')
         if (guide) {
           guide.open = true
           guide.querySelector('summary')?.focus({ preventScroll: true })
         }
       }}>使用说明</a>
+      </nav>
     </header>
   )
 }
