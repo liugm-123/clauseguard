@@ -14,6 +14,9 @@ interface ReviewState {
   findings: Finding[]
   result: ReviewResult | null
   selected: number | null
+  /** 修订稿：与原文分离，避免编辑时立刻丢失审查结果 */
+  draft: string
+  edits: Record<number, string>
   /** 人工核对过的条款序号（只影响清单，不影响风险等级） */
   checked: number[]
   /** 已完成事件的时间戳，用于进度动画 */
@@ -26,6 +29,8 @@ interface ReviewState {
   runReview: (options?: ReviewOptions) => Promise<void>
   select: (clauseIndex: number | null) => void
   toggleChecked: (clauseIndex: number) => void
+  applyEdit: (clauseIndex: number, text: string) => void
+  resetDraft: () => void
   reset: () => void
 }
 
@@ -34,10 +39,12 @@ const SESSION_LIMIT = 1_200_000
 const SLOW_AFTER_MS = 45_000
 
 interface SavedSession {
-  version: 1
+  version: 1 | 2
   text: string
   result: ReviewResult
   checked: number[]
+  draft?: string
+  edits?: Record<number, string>
 }
 
 const emptyReview = (): Pick<ReviewState, 'phase' | 'error' | 'steps' | 'tools' | 'clauses' | 'findings' | 'result' | 'selected' | 'checked' | 'streaming' | 'slow'> => ({
@@ -60,26 +67,35 @@ function readSession(): SavedSession | null {
     const raw = localStorage.getItem(SESSION_KEY)
     if (!raw) return null
     const data = JSON.parse(raw) as Partial<SavedSession> | null
-    if (data?.version !== 1 || typeof data.text !== 'string' || !data.text.trim() || !data.result) return null
+    if ((data?.version !== 1 && data?.version !== 2) || typeof data.text !== 'string' || !data.text.trim() || !data.result) return null
     return {
-      version: 1,
+      version: 2,
       text: data.text,
       result: data.result,
       checked: Array.isArray(data.checked) ? data.checked.filter((item): item is number => typeof item === 'number') : [],
+      draft: typeof data.draft === 'string' && data.draft.trim() ? data.draft : data.text,
+      edits: data.edits && typeof data.edits === 'object' ? data.edits : {},
     }
   } catch {
     return null
   }
 }
 
-function writeSession(state: Pick<ReviewState, 'text' | 'result' | 'checked'>) {
+function writeSession(state: Pick<ReviewState, 'text' | 'result' | 'checked' | 'draft' | 'edits'>) {
   try {
     if (typeof localStorage === 'undefined') return
     if (!state.result) {
       localStorage.removeItem(SESSION_KEY)
       return
     }
-    const payload = JSON.stringify({ version: 1, text: state.text, result: state.result, checked: state.checked })
+    const payload = JSON.stringify({
+      version: 2,
+      text: state.text,
+      result: state.result,
+      checked: state.checked,
+      draft: state.draft,
+      edits: state.edits,
+    })
     if (payload.length > SESSION_LIMIT) {
       localStorage.removeItem(SESSION_KEY)
       return
@@ -125,7 +141,7 @@ export const useReviewStore = create<ReviewState>((set, get, store) => {
       cancelSample()
       cancelReview()
       clearSession()
-      next = { ...next, ...emptyReview() }
+      next = { ...next, ...emptyReview(), draft: next.text, edits: {} }
     }
     if (replace) set(next as ReviewState, true)
     else set(next)
@@ -142,6 +158,8 @@ export const useReviewStore = create<ReviewState>((set, get, store) => {
     steps: restored?.result?.steps ?? [],
     tools: restored?.result?.tools ?? [],
     checked: restored?.checked ?? [],
+    draft: restored?.draft ?? restored?.text ?? '',
+    edits: restored?.edits ?? {},
 
     setText: (text) => store.setState({ text }),
 
@@ -163,7 +181,7 @@ export const useReviewStore = create<ReviewState>((set, get, store) => {
       try {
         if (request.signal.aborted) return
         const text = await getSample(id, request.signal)
-        if (sampleRequest === request) set({ text })
+        if (sampleRequest === request) set({ text, draft: text, edits: {} })
       } catch (err) {
         if (sampleRequest === request) {
           set({ error: err instanceof Error ? err.message : '示例载入失败' })
@@ -250,9 +268,11 @@ export const useReviewStore = create<ReviewState>((set, get, store) => {
           findings: result.findings,
           steps: result.steps,
           tools: result.tools,
+          draft: state.text,
+          edits: {},
           selected: result.clauses.some((clause) => clause.index === state.selected) ? state.selected : null,
         }))
-        writeSession({ text: get().text, result, checked: get().checked })
+        writeSession({ text: get().text, result, checked: get().checked, draft: get().text, edits: {} })
       } catch (err) {
         if (isCurrent()) {
           set({
@@ -275,14 +295,33 @@ export const useReviewStore = create<ReviewState>((set, get, store) => {
         ? get().checked.filter((item) => item !== clauseIndex)
         : [...get().checked, clauseIndex]
       set({ checked })
-      writeSession({ text: get().text, result: get().result, checked })
+      writeSession({ text: get().text, result: get().result, checked, draft: get().draft, edits: get().edits })
+    },
+
+    applyEdit: (clauseIndex, text) => {
+      const state = get()
+      const clause = state.result?.clauses.find((item) => item.index === clauseIndex)
+      const previous = state.edits[clauseIndex]
+      const source = previous ?? clause?.text ?? ''
+      let draft = state.draft || state.text
+      if (source && draft.includes(source)) draft = draft.replace(source, text)
+      else draft = `${draft.trimEnd()}\n\n${text}`
+      const edits = { ...state.edits, [clauseIndex]: text }
+      set({ draft, edits })
+      writeSession({ text: state.text, result: state.result, checked: state.checked, draft, edits })
+    },
+
+    resetDraft: () => {
+      const state = get()
+      set({ draft: state.text, edits: {} })
+      writeSession({ text: state.text, result: state.result, checked: state.checked, draft: state.text, edits: {} })
     },
 
     reset: () => {
       cancelSample()
       cancelReview()
       clearSession()
-      set(emptyReview())
+      set({ ...emptyReview(), draft: '', edits: {} })
     },
   }
 })

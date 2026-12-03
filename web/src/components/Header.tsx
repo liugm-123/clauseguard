@@ -12,7 +12,7 @@ interface Health {
   model: string | null
 }
 
-export function Header({ onHome }: { onHome: (event: MouseEvent<HTMLAnchorElement>) => void }) {
+export function Header({ onHome, onLogout, onEdit, onReport }: { onHome: (event: MouseEvent<HTMLAnchorElement>) => void; onLogout?: () => void; onEdit?: () => void; onReport?: () => void }) {
   const result = useReviewStore((state) => state.result)
   return (
     <header className="workspace-header flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 md:px-6">
@@ -28,12 +28,26 @@ export function Header({ onHome }: { onHome: (event: MouseEvent<HTMLAnchorElemen
       </div>
       <nav aria-label="工作台导航" className="workspace-nav flex flex-wrap items-center gap-x-4 sm:gap-x-6">
       <a href="?" className="gap-1.5" onClick={onHome}><ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />返回首页</a>
-      <a href="#contract-input" onClick={() => {
+      <a href="#contract-input" onClick={(event) => {
+        onEdit?.()
         const field = document.getElementById('contract-input-text')
-        if (field?.offsetParent) field.focus({ preventScroll: true })
-        else document.getElementById('contract-input-toggle')?.focus({ preventScroll: true })
+        if (field?.offsetParent) {
+          event.preventDefault()
+          field.focus({ preventScroll: true })
+        } else if (onEdit) {
+          event.preventDefault()
+        } else {
+          document.getElementById('contract-input-toggle')?.focus({ preventScroll: true })
+        }
       }}>合同编辑</a>
-      {result && <a href="#report-title" onClick={() => document.getElementById('report-title')?.focus({ preventScroll: true })}>审查报告</a>}
+      {result && <a href="#report-title" onClick={(event) => {
+        if (onReport) {
+          event.preventDefault()
+          onReport()
+          return
+        }
+        document.getElementById('report-title')?.focus({ preventScroll: true })
+      }}>审查报告</a>}
       <a href="#review-guide" onClick={() => {
         const guide = document.querySelector<HTMLDetailsElement>('#review-guide')
         if (guide) {
@@ -41,6 +55,7 @@ export function Header({ onHome }: { onHome: (event: MouseEvent<HTMLAnchorElemen
           guide.querySelector('summary')?.focus({ preventScroll: true })
         }
       }}>使用说明</a>
+      {onLogout && <button type="button" className="workspace-nav-button" onClick={onLogout}>退出登录</button>}
       </nav>
     </header>
   )

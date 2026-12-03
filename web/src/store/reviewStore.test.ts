@@ -67,7 +67,7 @@ describe('reviewStore 会话持久化', () => {
   })
 
   it('版本不匹配或数据损坏时忽略存档', async () => {
-    localStorage.setItem(SESSION_KEY, JSON.stringify({ version: 2, text: '旧版本数据', result }))
+    localStorage.setItem(SESSION_KEY, JSON.stringify({ version: 99, text: '旧版本数据', result }))
     const { useReviewStore } = await import('./reviewStore')
     expect(useReviewStore.getState().phase).toBe('idle')
   })

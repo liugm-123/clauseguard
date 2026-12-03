@@ -3,16 +3,21 @@ import clsx from 'clsx'
 import { AlertTriangle, ArrowRight, MessageSquareQuote, ScrollText, ShieldAlert, X } from 'lucide-react'
 import { ClausePane } from '@/components/ClausePane'
 import { ContractInput } from '@/components/ContractInput'
+import { ContractPaper } from '@/components/ContractPaper'
 import { FindingPane } from '@/components/FindingPane'
 import { Header } from '@/components/Header'
 import { LetterModal } from '@/components/LetterModal'
+import { LoginGate } from '@/components/LoginGate'
 import { PipelineBar } from '@/components/PipelineBar'
+import { RevisionPanel } from '@/components/RevisionPanel'
 import { RightPane } from '@/components/RightPane'
 import { ReviewGuide } from '@/components/ReviewGuide'
 import { ReportExportButton } from '@/components/ReportExportButton'
+import { Stepper, type WorkspaceStep } from '@/components/Stepper'
 import { Welcome } from '@/components/Welcome'
 import { getSample } from '@/lib/api'
 import type { RiskLevel } from '@/lib/types'
+import { useAuthStore } from '@/store/authStore'
 import { useReviewStore } from '@/store/reviewStore'
 import { useToast } from '@/store/toastStore'
 
@@ -65,11 +70,15 @@ function ErrorBanner() {
 }
 
 export default function App() {
+  const authed = useAuthStore((s) => s.authed)
+  const logout = useAuthStore((s) => s.logout)
   const loadSamples = useReviewStore((s) => s.loadSamples)
   const phase = useReviewStore((s) => s.phase)
   const findings = useReviewStore((s) => s.findings)
   const result = useReviewStore((s) => s.result)
+  const text = useReviewStore((s) => s.text)
   const [inWorkspace, setInWorkspace] = useState(isWorkspaceLocation)
+  const [step, setStep] = useState<WorkspaceStep>(() => (useReviewStore.getState().result ? 'report' : 'input'))
   const [letterOpen, setLetterOpen] = useState(false)
   const [mobileTab, setMobileTab] = useState<MobileTab>('finding')
   const [toolsOpen, setToolsOpen] = useState(false)
@@ -184,14 +193,77 @@ export default function App() {
     finding.risk_level === level && result.clauses.some((clause) => clause.index === finding.clause_index),
   )).find((finding) => finding !== undefined)
 
+  const rerunDraft = () => {
+    const state = useReviewStore.getState()
+    state.setText(state.draft)
+    setStep('input')
+    void useReviewStore.getState().runReview()
+  }
+
+  const previousPhase = useRef(phase)
+  useEffect(() => {
+    if (previousPhase.current === 'reviewing' && phase === 'done') setStep('report')
+    previousPhase.current = phase
+  }, [phase])
+
+  useEffect(() => {
+    if (!text.trim() && step !== 'input') setStep('input')
+  }, [step, text])
+
+  if (!authed) return <LoginGate />
   if (!inWorkspace) return <Welcome onEnter={(event) => followPageLink(event, true)} onDemoStart={startDemo} demoDisabled={phase === 'reviewing' || demoLoading} demoLoading={demoLoading} />
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-[1560px] flex-col">
-      <Header onHome={(event) => followPageLink(event, false)} />
+      <Header onHome={(event) => followPageLink(event, false)} onLogout={logout} onEdit={() => setStep('input')} onReport={() => setStep('report')} />
       <main id="review-main" aria-label="合同审查工作台" tabIndex={-1}>
       <ErrorBanner />
-      <ContractInput />
+
+      <Stepper current={step} onSelect={setStep} hasText={Boolean(text.trim())} hasResult={Boolean(result)} />
+
+      {step === 'input' && <>
+        <div className="mx-4 mt-4 md:mx-6">
+          <p className="step-eyebrow">步骤 1 / 4</p>
+          <h2 className="editorial-title mt-1 text-2xl font-semibold text-white sm:text-3xl">把合同交给审查台</h2>
+          <p className="mt-2 max-w-2xl text-sm leading-7 text-slate-400">
+            粘贴、导入或拍照。文件只在浏览器内解析，审查默认使用规则引擎，不调用外部模型。
+          </p>
+        </div>
+        <ContractInput />
+        <div className="mx-4 mt-4 grid gap-3 md:mx-6 md:grid-cols-3">
+          {[
+            ['先脱敏，再审查', '姓名、证件号、电话可以替换成「甲方/乙方」；正文不会被上传到模型。'],
+            ['逐条核对，而不是通读', '审查按「第 X 条」切分，风险点会对应到具体条款与法律依据。'],
+            ['批注与改写都可以导出', '纸面红笔批注、修订后的正式合同，都能打印或另存为 PDF。'],
+          ].map(([title, detail]) => (
+            <div key={title} className="panel p-4">
+              <p className="text-[13px] font-semibold text-slate-100">{title}</p>
+              <p className="mt-1.5 text-xs leading-6 text-slate-400">{detail}</p>
+            </div>
+          ))}
+        </div>
+      </>}
+
+      {step === 'paper' && <>
+        <div className="mx-4 mt-4 flex flex-wrap items-center justify-between gap-2 md:mx-6">
+          <p className="step-eyebrow">步骤 3 / 4 · 纸质批注</p>
+          <button type="button" className="btn-ghost min-h-9 text-xs" onClick={() => setStep('revise')}>下一步：修订合同</button>
+        </div>
+        <ContractPaper text={text} result={result} />
+      </>}
+      {step === 'revise' && <>
+        <p className="step-eyebrow mx-4 mt-4 md:mx-6">步骤 4 / 4 · 合同修订</p>
+        <RevisionPanel onRerun={rerunDraft} />
+      </>}
+
+      {step === 'report' && <>
+      <div className="mx-4 mt-4 flex flex-wrap items-center justify-between gap-2 md:mx-6">
+        <p className="step-eyebrow">步骤 2 / 4 · 风险报告</p>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="btn-ghost min-h-9 text-xs" onClick={() => setStep('paper')}>在纸面上批注</button>
+          <button type="button" className="btn-ghost min-h-9 text-xs" onClick={() => setStep('revise')}>去修订合同</button>
+        </div>
+      </div>
 
       {result && (
         <section aria-labelledby="report-title" className="report-summary mx-4 mt-4 rounded-xl border border-[#344157] px-5 py-5 md:mx-6 md:px-7">
@@ -288,6 +360,7 @@ export default function App() {
       </div>
       </>}
       {phase === 'done' && <PipelineBar />}
+      </>}
       <ReviewGuide />
       </main>
 
