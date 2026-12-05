@@ -144,6 +144,19 @@ class ApiTest(unittest.TestCase):
         status, _ = request("GET", "/api/not-exist")
         self.assertEqual(status, 404)
 
+    def test_revise_requires_model(self):
+        status, data = json_request("POST", "/api/revise", {
+            "text": "乙方提前退租的，须支付违约金 6 个月租金。",
+            "scenario": "违约金过高",
+        })
+        self.assertEqual(status, 503)
+        self.assertEqual(data["code"], "llm_unavailable")
+
+    def test_revise_rejects_empty_text(self):
+        status, data = json_request("POST", "/api/revise", {"text": "  ", "scenario": "其他"})
+        self.assertEqual(status, 422)
+        self.assertEqual(data["code"], "invalid_revision")
+
     def test_static_headers(self):
         conn = http.client.HTTPConnection("127.0.0.1", PORT, timeout=10)
         conn.request("GET", "/", headers={"Accept-Encoding": "gzip"})

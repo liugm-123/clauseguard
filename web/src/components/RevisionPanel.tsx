@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import clsx from 'clsx'
-import { CheckCheck, FileSignature, Printer, RotateCcw, Sparkles, TriangleAlert } from 'lucide-react'
+import { CheckCheck, FileSignature, Loader2, Printer, RotateCcw, Sparkles, TriangleAlert } from 'lucide-react'
+import { reviseClause, type ReviseResult } from '@/lib/api'
 import { buildBlocks, contractTitle } from '@/lib/contractDoc'
 import { planRevision, suggestRevision } from '@/lib/revision'
 import type { RiskLevel } from '@/lib/types'
@@ -24,11 +25,33 @@ export function RevisionPanel({ onRerun }: { onRerun: () => void }) {
   const clauses = useMemo(() => result?.clauses.filter((clause) => !clause.is_preamble) ?? [], [result])
   const [selected, setSelected] = useState<number | null>(null)
   const [value, setValue] = useState('')
+  const [aiPlans, setAiPlans] = useState<Record<number, ReviseResult>>({})
+  const [aiLoading, setAiLoading] = useState(false)
+  const [aiAvailable, setAiAvailable] = useState(false)
 
   const activeClause = clauses.find((clause) => clause.index === selected) ?? null
   const activeFinding = result?.findings.find((finding) => finding.clause_index === selected) ?? null
   const suggestion = activeFinding ? suggestRevision(activeFinding) : null
   const plan = activeClause && activeFinding ? planRevision(activeClause.text, activeFinding) : null
+  const aiPlan = activeClause ? aiPlans[activeClause.index] : undefined
+  const effectiveAfter = aiPlan?.revised || plan?.after || ''
+  const effectiveClause = aiPlan?.revised || plan?.clause || ''
+  const effectiveBefore = plan?.before || (activeClause ? activeClause.text.slice(0, 140) : '')
+
+  useEffect(() => {
+    let cancelled = false
+    fetch('/api/health')
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data: { engine?: string } | null) => {
+        if (!cancelled) setAiAvailable(data?.engine === 'llm')
+      })
+      .catch(() => {
+        if (!cancelled) setAiAvailable(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   useEffect(() => {
     if (selected !== null) return
@@ -45,10 +68,34 @@ export function RevisionPanel({ onRerun }: { onRerun: () => void }) {
   const riskCount = result?.findings.length ?? 0
 
   const replaceActive = () => {
-    if (!activeClause || !plan?.replaceable) return
-    applyEdit(activeClause.index, plan.clause)
-    setValue(plan.clause)
-    showToast('已替换该条款并写入修订稿', 'success')
+    if (!activeClause || !effectiveClause || effectiveClause === activeClause.text) return
+    applyEdit(activeClause.index, effectiveClause)
+    setValue(effectiveClause)
+    showToast(aiPlan?.revised ? '已用 AI 方案替换该条款' : '已替换该条款并写入修订稿', 'success')
+  }
+
+  const generateAI = async () => {
+    if (!activeClause || !activeFinding || aiLoading) return
+    if (!aiAvailable) {
+      showToast('当前未配置模型 Key，无法使用 AI 改写', 'info')
+      return
+    }
+    if (!window.confirm('将把这一条条款文本发送至站点配置的外部模型生成修改建议（不会发送整份合同）。继续吗？')) return
+    setAiLoading(true)
+    try {
+      const data = await reviseClause({
+        text: activeClause.text,
+        scenario: activeFinding.scenario,
+        advice: activeFinding.advice,
+        category_name: result?.category_name,
+      })
+      setAiPlans((previous) => ({ ...previous, [activeClause.index]: data }))
+      showToast(data.revised ? 'AI 已生成修改方案，可一键替换' : (data.note || '模型未给出可替换文本，请手动改写'), data.revised ? 'success' : 'info')
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'AI 改写失败，请稍后重试', 'error')
+    } finally {
+      setAiLoading(false)
+    }
   }
 
   const replaceAllHigh = () => {
@@ -223,8 +270,8 @@ export function RevisionPanel({ onRerun }: { onRerun: () => void }) {
                   )}
                 </div>
                 {activeFinding && (
-                  <span className={clsx('revision-state', isEdited ? 'revision-state-on' : plan?.replaceable && 'revision-state-ready')}>
-                    {isEdited ? '已替换' : plan?.replaceable ? '可一键替换' : '需人工改写'}
+                  <span className={clsx('revision-state', isEdited ? 'revision-state-on' : 'revision-state-ready', aiPlan?.revised && !isEdited && 'revision-state-ai')}>
+                    {isEdited ? '已替换' : aiPlan?.revised ? 'AI 方案' : plan?.replaceable ? '可一键替换' : '需人工改写'}
                   </span>
                 )}
               </div>
@@ -232,38 +279,49 @@ export function RevisionPanel({ onRerun }: { onRerun: () => void }) {
               {activeFinding && (
                 <div className="revision-plan">
                   <p className="revision-plan-label">修改方案</p>
-                  {plan?.after ? (
+                  {effectiveAfter ? (
                     <div className="revision-compare">
                       <div className="revision-side revision-side-before">
                         <span>原文</span>
-                        <p>{plan.before || activeClause.text.slice(0, 120)}</p>
+                        <p>{effectiveBefore}</p>
                       </div>
                       <span className="revision-arrow" aria-hidden="true">→</span>
                       <div className="revision-side revision-side-after">
-                        <span>建议</span>
-                        <p>{plan.after}</p>
+                        <span>{aiPlan?.revised ? 'AI 建议' : '建议'}</span>
+                        <p>{effectiveAfter}</p>
                       </div>
                     </div>
                   ) : (
-                    <p className="text-xs leading-6 text-slate-400">该风险暂无固定句式，可参考下面的说明自行改写。</p>
+                    <p className="text-xs leading-6 text-slate-400">该风险暂无固定句式，可参考下面的说明自行改写，或让 AI 生成一版。</p>
                   )}
-                  <p className="mt-2.5 text-xs leading-6 text-slate-300">{suggestion?.note || activeFinding.advice}</p>
+                  <p className="mt-2.5 text-xs leading-6 text-slate-300">{aiPlan?.note || suggestion?.note || activeFinding.advice}</p>
                   {activeFinding.citations.length > 0 && (
                     <p className="mt-1 text-[11px] leading-5 text-slate-500">
                       依据：{activeFinding.citations.map((citation) => `${citation.law_name} ${citation.article}`).join('；')}
                     </p>
                   )}
                   <div className="mt-3 flex flex-wrap gap-2">
-                    <button type="button" className="btn-primary min-h-10 text-xs" onClick={replaceActive} disabled={!plan?.replaceable}>
+                    <button type="button" className="btn-primary min-h-10 text-xs" onClick={replaceActive} disabled={!effectiveClause || effectiveClause === activeClause.text}>
                       <Sparkles className="h-3.5 w-3.5" aria-hidden="true" /> 一键替换此条
                     </button>
-                    {suggestion?.text && (
+                    {(!plan?.replaceable || aiPlan) && (
+                      <button type="button" className="btn-ghost min-h-10 text-xs" onClick={() => void generateAI()} disabled={aiLoading || !aiAvailable}>
+                        {aiLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Sparkles className="h-3.5 w-3.5 text-[#e6cfa1]" aria-hidden="true" />}
+                        {aiLoading ? 'AI 生成中…' : aiPlan ? '重新生成' : '用 AI 生成修改方案'}
+                      </button>
+                    )}
+                    {suggestion?.text && !aiPlan && (
                       <button type="button" className="btn-ghost min-h-10 text-xs" onClick={appendSuggestion}>只追加建议</button>
                     )}
                     {isEdited && (
                       <button type="button" className="btn-ghost min-h-10 text-xs" onClick={restoreActive}>恢复原文</button>
                     )}
                   </div>
+                  {!aiAvailable && !plan?.replaceable && (
+                    <p className="mt-2 text-[11px] leading-5 text-slate-500">
+                      当前未配置模型 Key，AI 改写不可用；配置 <code className="text-slate-400">CLAUSEGUARD_API_KEY</code> 后可让模型生成。
+                    </p>
+                  )}
                 </div>
               )}
 

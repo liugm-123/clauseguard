@@ -59,6 +59,29 @@ export interface ToolResult {
   [key: string]: unknown
 }
 
+export interface ReviseRequest {
+  text: string
+  scenario: string
+  advice?: string
+  category_name?: string
+}
+
+export interface ReviseResult {
+  revised: string
+  note: string
+  cached?: boolean
+}
+
+export async function reviseClause(body: ReviseRequest): Promise<ReviseResult> {
+  const res = await request('/api/revise', {
+    method: 'POST',
+    headers: JSON_HEADERS,
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) throw new Error(await readError(res))
+  return (await res.json()) as ReviseResult
+}
+
 export async function callTool(name: string, args: Record<string, unknown>) {
   const res = await request(`/api/tools/${name}`, {
     method: 'POST',

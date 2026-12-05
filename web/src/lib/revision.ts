@@ -88,7 +88,8 @@ export interface RevisionPlan extends RevisionSuggestion {
 }
 
 function findRule(finding: Finding): Rule | undefined {
-  const haystack = `${finding.scenario} ${finding.clause_title} ${finding.advice}`
+  // 只按「风险场景 + 条款标题」匹配：advice 里常出现通用词（违约金等），会造成误配
+  const haystack = `${finding.scenario} ${finding.clause_title}`
   return RULES.find((item) => item.match.test(haystack))
 }
 

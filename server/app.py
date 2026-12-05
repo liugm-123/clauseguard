@@ -32,6 +32,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import engine  # noqa: E402
 import guards  # noqa: E402
 import llm  # noqa: E402
+import revise  # noqa: E402
 import tools  # noqa: E402
 
 BASE = os.path.dirname(os.path.abspath(__file__))
@@ -300,6 +301,23 @@ class Handler(BaseHTTPRequestHandler):
                 res = tools.resolve(name, body.get("args") or body)
                 return self.send_json(res["data"] if res["ok"] else {"error": res["error"]},
                                      200 if res["ok"] else 400)
+
+            if path == "/api/revise":
+                try:
+                    result = revise.revise(
+                        clause_text=body.get("text") or "",
+                        scenario=body.get("scenario") or "",
+                        advice=body.get("advice") or "",
+                        category_name=body.get("category_name") or "",
+                    )
+                except ValueError as exc:
+                    return self.send_json({"error": str(exc), "code": "invalid_revision"}, 422)
+                except RuntimeError as exc:
+                    message = str(exc)
+                    if "未配置模型" in message:
+                        return self.send_json({"error": "当前未配置模型 Key，无法使用 AI 改写", "code": "llm_unavailable"}, 503)
+                    return self.send_json({"error": "模型服务暂不可用，请稍后重试", "code": "llm_error"}, 502)
+                return self.send_json(result)
 
             return self.send_json({"error": "not found"}, 404)
         except engine.ReviewLimitError as exc:

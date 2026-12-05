@@ -80,4 +80,13 @@ describe('planRevision', () => {
     expect(plan.replaceable).toBe(false)
     expect(plan.clause).toBe(clause)
   })
+
+  it('advice 里的通用词不会把无关条款误配成违约金模板', () => {
+    const plan = planRevision('第七条 转租\n乙方不得转租、不得提前退租，否则甲方有权没收全部租金。', finding({
+      clause_title: '第七条 转租',
+      scenario: '限制转租 / 提前退租没收全部租金',
+      advice: '违约金无法覆盖实际损失，且没收全部租金缺乏依据',
+    }))
+    expect(plan.replaceable).toBe(false)
+  })
 })

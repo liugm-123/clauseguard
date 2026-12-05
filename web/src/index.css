@@ -1046,6 +1046,12 @@ body {
   background: rgba(78, 203, 143, .08);
 }
 
+.revision-state-ai {
+  border-color: rgba(147, 197, 253, .5);
+  color: #bfdbfe;
+  background: rgba(147, 197, 253, .08);
+}
+
 .revision-textarea {
   margin-top: .35rem;
   width: 100%;
