@@ -146,7 +146,10 @@ export function ContractPaper({ text, result, onRevise }: { text: string; result
     const pageHtml = pages.map((page) => {
       const blocksHtml = page.blocks.map((block) => {
         const risk = block.risk ? `<span class="badge badge-${block.risk}">${RISK_LABEL[block.risk]}</span>` : ''
-        const body = escapeHtml(bodyOf(block)).replace(/\n/g, '<br />')
+        const raw = bodyOf(block)
+        // 与屏幕一致：合同开头不重复标题，否则正文会整体下移、批注错位
+        const bodyText = block.isPreamble && raw.startsWith(title) ? raw.slice(title.length).trimStart() : raw
+        const body = escapeHtml(bodyText).replace(/\n/g, '<br />')
         const heading = block.title && !block.isPreamble ? `<h3>${escapeHtml(block.title)}</h3>` : ''
         return `<div class="block ${block.risk ? `risk-${block.risk}` : ''}">${heading}<p>${body}</p>${risk}</div>`
       }).join('')
@@ -164,19 +167,19 @@ export function ContractPaper({ text, result, onRevise }: { text: string; result
         @page { size: A4; margin: 0; }
         * { box-sizing: border-box; }
         body { margin: 0; background: #fff; color: #1f2a37; font-family: "Source Han Serif SC", "Songti SC", SimSun, serif; }
-        .page { position: relative; width: 794px; min-height: 1123px; padding: 62px 66px 58px; page-break-after: always; background: #fffdf8; }
+        .page { position: relative; width: 794px; height: 1123px; padding: 62px 66px 58px; overflow: hidden; page-break-after: always; background: #fffdf8; }
         .page:last-child { page-break-after: auto; }
-        header { display: flex; justify-content: space-between; font-size: 11px; letter-spacing: .08em; color: #8a7f6d; border-bottom: 1px solid #ddd2bf; padding-bottom: 10px; }
-        .body { padding-top: 26px; font-size: 15.5px; line-height: 2.05; }
+        header { position: absolute; top: 28px; left: 66px; right: 66px; display: flex; justify-content: space-between; font-size: 11px; letter-spacing: .08em; color: #8a7f6d; border-bottom: 1px solid #ddd2bf; padding-bottom: 8px; }
+        .body { font-size: 15.5px; line-height: 2.05; }
         .block { position: relative; margin-bottom: 14px; padding-left: 10px; border-left: 3px solid transparent; }
-        .block h3 { margin: 0 0 4px; font-size: 16px; letter-spacing: .02em; }
+        .block h3 { margin: 0 0 3px; font-size: 16.5px; letter-spacing: .02em; }
         .block p { margin: 0; white-space: normal; }
         .risk-high { border-left-color: #b8382f; background: rgba(184, 56, 47, .05); }
         .risk-medium { border-left-color: #b07a2a; background: rgba(176, 122, 42, .05); }
         .risk-low { border-left-color: #3f7d5c; background: rgba(63, 125, 92, .04); }
         .badge { position: absolute; top: 0; right: 0; font-size: 10px; padding: 1px 6px; border-radius: 999px; border: 1px solid currentColor; }
         .badge-high { color: #b8382f; } .badge-medium { color: #b07a2a; } .badge-low { color: #3f7d5c; }
-        footer { position: absolute; left: 66px; right: 66px; bottom: 30px; display: flex; justify-content: space-between; font-size: 10.5px; color: #8a7f6d; border-top: 1px solid #ddd2bf; padding-top: 8px; }
+        footer { position: absolute; left: 66px; right: 66px; bottom: 26px; display: flex; justify-content: space-between; font-size: 10.5px; color: #8a7f6d; border-top: 1px solid #ddd2bf; padding-top: 8px; }
         .ink { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
       </style></head><body>${pageHtml}
       </body></html>`
