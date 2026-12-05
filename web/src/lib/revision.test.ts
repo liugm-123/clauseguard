@@ -96,4 +96,14 @@ describe('planRevision', () => {
     }))
     expect(plan.replaceable).toBe(false)
   })
+
+  it('替换风险句时一并去掉“视为违约”这类结论尾巴', () => {
+    const plan = planRevision('第四条 租金调整\n租赁期内，甲方有权根据市场行情上调租金，乙方应予以接受；乙方不同意的，视为乙方违约。', finding({
+      clause_title: '第四条 租金调整',
+      scenario: '租期内单方涨租',
+    }))
+    expect(plan.replaceable).toBe(true)
+    expect(plan.clause).not.toContain('视为乙方违约')
+    expect(plan.clause).toContain('书面同意')
+  })
 })

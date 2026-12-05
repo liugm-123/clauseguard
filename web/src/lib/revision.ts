@@ -169,9 +169,16 @@ export function planRevision(clauseText: string, finding: Finding): RevisionPlan
   if (risky) {
     before = risky
     const position = body.indexOf(risky)
-    replacedBody = position >= 0
-      ? `${body.slice(0, position)}${after}${body.slice(position + risky.length)}`
-      : `${body}\n${after}`
+    if (position >= 0) {
+      let end = position + risky.length
+      // 吸收紧随其后的“视为/否则/不同意”结论句，避免留下自相矛盾的尾巴
+      const tail = body.slice(end)
+      const conclusion = tail.match(/^\s*([^。；\n]*(?:视为|否则|不同意|不予|没收|自行承担)[^。；\n]*[。；]?)/)
+      if (conclusion) end += conclusion[0].length
+      replacedBody = `${body.slice(0, position)}${after}${body.slice(end)}`
+    } else {
+      replacedBody = `${body}\n${after}`
+    }
   } else {
     before = sentences[0] ?? body
     replacedBody = `${body}\n${after}`
