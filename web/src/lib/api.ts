@@ -70,9 +70,11 @@ export interface ReviseResult {
   revised: string
   note: string
   cached?: boolean
+  usage?: { prompt_tokens?: number; completion_tokens?: number }
+  elapsed_ms?: number
 }
 
-export async function reviseClause(body: ReviseRequest): Promise<ReviseResult> {
+export async function reviseClause(body: ReviseRequest & { nocache?: boolean }): Promise<ReviseResult> {
   const res = await request('/api/revise', {
     method: 'POST',
     headers: JSON_HEADERS,
@@ -82,11 +84,17 @@ export async function reviseClause(body: ReviseRequest): Promise<ReviseResult> {
   return (await res.json()) as ReviseResult
 }
 
-export async function exportContractPdf(text: string, title?: string): Promise<Blob> {
+export interface RevisionNote {
+  title: string
+  before: string
+  after: string
+}
+
+export async function exportContractPdf(text: string, title?: string, notes?: RevisionNote[]): Promise<Blob> {
   const res = await request('/api/export/pdf', {
     method: 'POST',
     headers: JSON_HEADERS,
-    body: JSON.stringify({ text, title }),
+    body: JSON.stringify({ text, title, notes }),
   })
   if (!res.ok) throw new Error(await readError(res))
   return await res.blob()

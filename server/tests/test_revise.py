@@ -69,6 +69,18 @@ class ReviseTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 revise.revise("第七条 转租\n乙方不得转租，租金 2000 元。", "限制转租")
 
+    def test_revise_cache_and_nocache(self):
+        good = {"revised": "第七条 转租\n乙方转租须经甲方书面同意，租金 2000 元不变。", "note": "ok"}
+        with mock.patch.object(revise.llm, "available", return_value=True), \
+                mock.patch.object(revise.llm, "chat_json", return_value=good) as chat:
+            first = revise.revise("第七条 转租\n乙方不得转租，租金 2000 元。", "限制转租")
+            second = revise.revise("第七条 转租\n乙方不得转租，租金 2000 元。", "限制转租")
+            third = revise.revise("第七条 转租\n乙方不得转租，租金 2000 元。", "限制转租", nocache=True)
+        self.assertEqual(chat.call_count, 2)
+        self.assertFalse(first["cached"])
+        self.assertTrue(second["cached"])
+        self.assertFalse(third["cached"])
+
 
 if __name__ == "__main__":
     unittest.main()

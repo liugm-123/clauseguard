@@ -28,6 +28,17 @@ class PdfExportTest(unittest.TestCase):
         self.assertTrue(data.startswith(b"%PDF"))
         self.assertGreater(len(data), 1500)
 
+    def test_build_pdf_with_notes(self):
+        if not pdf_export.available():
+            self.skipTest("未安装 reportlab")
+        data = pdf_export.build_pdf(
+            "合同\n第一条 租金\n每月 2000 元。",
+            "合同",
+            notes=[{"title": "第一条 租金", "before": "每月 2000 元", "after": "每月 2000 元，按月支付。"}],
+        )
+        self.assertTrue(data.startswith(b"%PDF"))
+        self.assertGreater(len(data), 2000)
+
 
 if __name__ == "__main__":
     unittest.main()

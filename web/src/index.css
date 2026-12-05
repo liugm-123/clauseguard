@@ -1116,3 +1116,99 @@ body {
     content: '为避免打印合同原文，请在契约哨兵的报告总览中使用「打印摘要 / 另存为 PDF」。';
   }
 }
+
+/* -------------------------------------------------------------------------- */
+/* 可读性与移动端适配                                                          */
+/* -------------------------------------------------------------------------- */
+
+/* 提高辅助文字对比度：slate-500 在深色底上约 3.8:1，提升到 4.5:1 以上 */
+.text-slate-500 {
+  color: #94a3b8;
+}
+
+.text-slate-600 {
+  color: #8494aa;
+}
+
+@media (max-width: 767px) {
+  .stepper {
+    padding: .4rem;
+    gap: .15rem;
+  }
+
+  .stepper-item {
+    flex: 0 0 auto;
+  }
+
+  .stepper-button {
+    gap: .4rem;
+    padding: .3rem .5rem;
+  }
+
+  .stepper-label {
+    font-size: 12px;
+  }
+
+  .workspace-header {
+    gap-x: .75rem;
+    padding-left: .75rem;
+    padding-right: .75rem;
+  }
+
+  .workspace-nav {
+    gap-x: .7rem;
+    font-size: 12px;
+  }
+
+  .revision-head {
+    padding: .85rem .9rem;
+  }
+
+  .revision-head h2 {
+    font-size: 1.35rem;
+  }
+
+  .revision-actions {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+  }
+
+  .revision-actions::-webkit-scrollbar {
+    display: none;
+  }
+
+  .revision-actions > * {
+    flex: 0 0 auto;
+  }
+
+  .revision-list {
+    max-height: 9.5rem;
+  }
+
+  .revision-editor {
+    padding: .9rem;
+    min-height: 0;
+  }
+
+  .paper-toolbar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    justify-content: flex-start;
+    padding: .5rem .55rem;
+  }
+
+  .paper-toolbar > * {
+    flex: 0 0 auto;
+  }
+
+  .paper-scroll {
+    padding: 14px 10px 26px;
+  }
+
+  .paper-hint {
+    font-size: 11px;
+    line-height: 1.7;
+  }
+}

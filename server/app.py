@@ -22,6 +22,7 @@ import os
 import sys
 import threading
 import time
+import uuid
 
 from collections import defaultdict, deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -141,6 +142,12 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "SAMEORIGIN")
         self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
+        self.send_header("X-Request-Id", self.request_id())
+
+    def request_id(self) -> str:
+        if not getattr(self, "_rid", None):
+            self._rid = uuid.uuid4().hex[:8]
+        return self._rid
 
     def _cors(self):
         """默认同源；只有显式配置 CLAUSEGUARD_CORS_ORIGINS 时才放行跨域。"""
@@ -219,6 +226,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "text/event-stream; charset=utf-8")
         self.send_header("Cache-Control", "no-cache, no-transform")
         self.send_header("X-Accel-Buffering", "no")
+        self.send_header("X-Request-Id", self.request_id())
         self._cors()
         self.end_headers()
 
@@ -322,6 +330,7 @@ class Handler(BaseHTTPRequestHandler):
                         scenario=body.get("scenario") or "",
                         advice=body.get("advice") or "",
                         category_name=body.get("category_name") or "",
+                        nocache=body.get("nocache") is True,
                     )
                 except ValueError as exc:
                     return self.send_json({"error": str(exc), "code": "invalid_revision"}, 422)
@@ -341,7 +350,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not pdf_export.available():
                     return self.send_json({"error": "服务端未安装 PDF 组件，请使用浏览器打印", "code": "pdf_unavailable"}, 501)
                 try:
-                    payload = pdf_export.build_pdf(text, body.get("title") or None)
+                    payload = pdf_export.build_pdf(text, body.get("title") or None, notes=body.get("notes") or None)
                 except Exception:
                     return self.send_json({"error": "PDF 生成失败，请改用浏览器打印", "code": "pdf_failed"}, 502)
                 filename = quote(f"{body.get('title') or '合同'}.pdf")
@@ -461,7 +470,7 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         line = guards.redact(fmt % args)
         if "/api/" in line:
-            print(f"[clauseguard] {line}")
+            print(f"[clauseguard][{self.request_id()}] {line}")
 
 
 def main() -> None:

@@ -135,10 +135,14 @@ def chat_json(messages: list[dict], temperature: float = 0.1, tools: list[dict] 
         payload["response_format"] = {"type": "json_object"}
     data = _post(f"{cfg['base_url']}/chat/completions", cfg["api_key"], payload)
     message = data["choices"][0]["message"]
+    usage = data.get("usage")
     if message.get("tool_calls"):
-        return {"_tool_calls": message["tool_calls"], "content": message.get("content") or ""}
+        return {"_tool_calls": message["tool_calls"], "content": message.get("content") or "", "_usage": usage}
     try:
-        return _parse_json(message.get("content", ""))
+        parsed = _parse_json(message.get("content", ""))
+        if isinstance(parsed, dict) and usage:
+            parsed["_usage"] = usage
+        return parsed
     except Exception:
         repair = messages + [
             {"role": "assistant", "content": message.get("content", "")[:2000]},
@@ -146,7 +150,10 @@ def chat_json(messages: list[dict], temperature: float = 0.1, tools: list[dict] 
         ]
         payload["messages"] = repair
         data = _post(f"{cfg['base_url']}/chat/completions", cfg["api_key"], payload)
-        return _parse_json(data["choices"][0]["message"].get("content", ""))
+        parsed = _parse_json(data["choices"][0]["message"].get("content", ""))
+        if isinstance(parsed, dict) and data.get("usage"):
+            parsed["_usage"] = data["usage"]
+        return parsed
 
 
 def stream_chat(messages: list[dict], temperature: float = 0.4):

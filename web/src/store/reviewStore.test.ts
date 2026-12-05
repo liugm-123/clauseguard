@@ -100,6 +100,41 @@ describe('reviewStore 会话持久化', () => {
     expect(useReviewStore.getState().recent).toHaveLength(0)
   })
 
+  it('撤销后可以重做', async () => {
+    const { useReviewStore } = await import('./reviewStore')
+    useReviewStore.getState().setText('一份足够长的合同正文，用于测试重做。')
+    useReviewStore.setState({ phase: 'done', result })
+    useReviewStore.getState().applyEdit(1, '第一次修改')
+    useReviewStore.getState().undoEdit()
+    expect(useReviewStore.getState().draft).not.toContain('第一次修改')
+    useReviewStore.getState().redoEdit()
+    expect(useReviewStore.getState().draft).toContain('第一次修改')
+  })
+
+  it('降级会话只恢复正文并给出提示标记', async () => {
+    localStorage.setItem(SESSION_KEY, JSON.stringify({
+      version: 3,
+      text: '降级保存的合同正文，长度足够。',
+      result: null,
+      degraded: true,
+      checked: [],
+    }))
+    const { useReviewStore } = await import('./reviewStore')
+    expect(useReviewStore.getState().text).toContain('降级保存')
+    expect(useReviewStore.getState().phase).toBe('idle')
+    expect(useReviewStore.getState().sessionDegraded).toBe(true)
+  })
+
+  it('最近合同会记录结论与高风险数量', async () => {
+    const { useReviewStore } = await import('./reviewStore')
+    useReviewStore.getState().setText('一份足够长的合同正文，用于测试最近合同摘要。')
+    useReviewStore.setState({ phase: 'done', result })
+    useReviewStore.getState().saveRecent()
+    const [doc] = useReviewStore.getState().recent
+    expect(doc.verdict).toBeTruthy()
+    expect(doc.high).toBeGreaterThanOrEqual(0)
+  })
+
   it('清除本机数据会删除会话、合同与批注', () => {
     localStorage.setItem('clauseguard.session.v1', '{}')
     localStorage.setItem('clauseguard.docs.v1', '[]')

@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import clsx from 'clsx'
 import { CheckCheck, FileSignature, Loader2, Printer, RotateCcw, Sparkles, TriangleAlert, Undo2 } from 'lucide-react'
-import { reviseClause, exportContractPdf, type ReviseResult } from '@/lib/api'
+import { reviseClause, exportContractPdf, type ReviseResult, type RevisionNote } from '@/lib/api'
 import { reportError } from '@/lib/telemetry'
+import { printHtml } from '@/lib/print'
 import { buildBlocks, contractTitle } from '@/lib/contractDoc'
 import { planRevision, suggestRevision } from '@/lib/revision'
 import type { RiskLevel } from '@/lib/types'
@@ -22,7 +23,9 @@ export function RevisionPanel({ onRerun }: { onRerun: () => void }) {
   const applyEdit = useReviewStore((state) => state.applyEdit)
   const resetDraft = useReviewStore((state) => state.resetDraft)
   const undoEdit = useReviewStore((state) => state.undoEdit)
+  const redoEdit = useReviewStore((state) => state.redoEdit)
   const history = useReviewStore((state) => state.history)
+  const future = useReviewStore((state) => state.future)
   const revisionFocus = useReviewStore((state) => state.revisionFocus)
   const showToast = useToast((state) => state.show)
 
@@ -78,6 +81,8 @@ export function RevisionPanel({ onRerun }: { onRerun: () => void }) {
   const changedCount = clauses.filter((clause) => edits[clause.index] && edits[clause.index] !== clause.text).length
   const riskCount = result?.findings.length ?? 0
 
+  const hasPlaceholder = (value?: string) => Boolean(value && /____|〔|待填|TBD/.test(value))
+
   const replaceActive = async () => {
     if (!activeClause || !activeFinding || aiLoading) return
 
@@ -90,8 +95,14 @@ export function RevisionPanel({ onRerun }: { onRerun: () => void }) {
     }
 
     if (aiPlan?.revised) {
-      applyEdit(activeClause.index, aiPlan.revised)
-      setValue(aiPlan.revised)
+      const edited = value.trim() && value.trim() !== activeClause.text
+      if (hasPlaceholder(aiPlan.revised) && !edited) {
+        showToast('AI 结果仍含「____」占位符，请先在编辑框补全，再点一次替换', 'info')
+        return
+      }
+      const candidate = edited ? value.trim() : aiPlan.revised
+      applyEdit(activeClause.index, candidate)
+      setValue(candidate)
       showToast('已用 AI 方案替换该条款', 'success')
       return
     }
@@ -115,11 +126,36 @@ export function RevisionPanel({ onRerun }: { onRerun: () => void }) {
         showToast(data.note || '模型未给出可替换文本，请手动改写', 'info')
         return
       }
+      if (hasPlaceholder(data.revised)) {
+        showToast('AI 结果含「____」占位符，已放入对照区，请补全后再替换', 'info')
+        return
+      }
       applyEdit(activeClause.index, data.revised)
       setValue(data.revised)
       showToast('已用 AI 方案替换该条款', 'success')
     } catch (error) {
       reportError(error, 'revise')
+      showToast(error instanceof Error ? error.message : 'AI 改写失败，请稍后重试', 'error')
+    } finally {
+      setAiLoading(false)
+    }
+  }
+
+  const refreshAI = async () => {
+    if (!activeClause || !activeFinding || aiLoading) return
+    setAiLoading(true)
+    try {
+      const data = await reviseClause({
+        text: activeClause.text,
+        scenario: activeFinding.scenario,
+        advice: activeFinding.advice,
+        category_name: result?.category_name,
+        nocache: true,
+      })
+      setAiPlans((previous) => ({ ...previous, [activeClause.index]: data }))
+      showToast(data.revised ? '已换一版 AI 方案，确认后点「一键替换此条」' : '模型这次没有给出可替换文本', data.revised ? 'success' : 'info')
+    } catch (error) {
+      reportError(error, 'revise-refresh')
       showToast(error instanceof Error ? error.message : 'AI 改写失败，请稍后重试', 'error')
     } finally {
       setAiLoading(false)
@@ -185,25 +221,34 @@ export function RevisionPanel({ onRerun }: { onRerun: () => void }) {
     showToast(count ? `已替换 ${count} 条高风险条款` : '这些条款暂无可自动替换的建议', count ? 'success' : 'info')
   }
 
-  const downloadPdf = async () => {
+  const downloadPdf = async (includeNotes = false) => {
     if (!draft.trim()) return
     setExporting(true)
     try {
       const title = contractTitle(draft, result?.category_name ?? '合同')
-      const blob = await exportContractPdf(draft, title)
+      const notes: RevisionNote[] = includeNotes
+        ? clauses
+          .filter((clause) => edits[clause.index] && edits[clause.index] !== clause.text)
+          .map((clause) => ({
+            title: clause.title || `第 ${clause.index} 条`,
+            before: clause.text,
+            after: edits[clause.index] ?? '',
+          }))
+        : []
+      const blob = await exportContractPdf(draft, title, notes)
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
-      link.download = `${title.replace(/[\\/:*?"<>|]/g, '_')}.pdf`
+      link.download = `${title.replace(/[\\/:*?"<>|]/g, '_')}${includeNotes ? '-含修订说明' : ''}.pdf`
       document.body.appendChild(link)
       link.click()
       link.remove()
       window.setTimeout(() => URL.revokeObjectURL(url), 2000)
-      showToast('已下载正式合同 PDF', 'success')
+      showToast(includeNotes ? '已下载含修订说明的 PDF' : '已下载正式合同 PDF', 'success')
     } catch (error) {
       reportError(error, 'export-pdf')
       showToast('服务端 PDF 不可用，已切换为浏览器打印', 'info')
-      exportFormal(false)
+      exportFormal(includeNotes)
     } finally {
       setExporting(false)
     }
@@ -234,6 +279,7 @@ export function RevisionPanel({ onRerun }: { onRerun: () => void }) {
         * { box-sizing: border-box; }
         body { margin: 0; color: #1c1c1c; font-family: "Source Han Serif SC", "Songti SC", SimSun, serif; font-size: 11.5pt; line-height: 1.95; }
         h1 { margin: 0 0 10mm; text-align: center; font-size: 20pt; letter-spacing: .18em; font-weight: 700; }
+        .meta { text-align: right; font-size: 9.5pt; color: #555; text-indent: 0; margin-bottom: 6mm; }
         h2 { margin: 7mm 0 2mm; font-size: 12.5pt; font-weight: 700; }
         p { margin: 0 0 2mm; text-align: justify; text-indent: 2em; }
         .preamble p { text-indent: 0; }
@@ -249,24 +295,19 @@ export function RevisionPanel({ onRerun }: { onRerun: () => void }) {
         @media print { .toolbar { display: none; } }
       </style></head><body>
       <h1>${escapeHtml(title)}</h1>
+      <p class="meta">合同编号：____________　　签订地点：____________</p>
       ${bodyHtml}
       <div class="signature">
         <div><span>甲方（盖章）：<span class="line"></span></span><span>日期：<span class="line" style="min-width:30mm"></span></span></div>
         <div><span>乙方（签字）：<span class="line"></span></span><span>日期：<span class="line" style="min-width:30mm"></span></span></div>
+        <div><span>签订地点：<span class="line"></span></span></div>
       </div>
       ${notes}
-      <script>window.addEventListener('load', function () { window.print(); });</script>
       </body></html>`
 
-    const win = window.open('', '_blank')
-    if (!win) {
-      showToast('打印窗口被拦截，请允许弹出窗口后重试', 'error')
-      return
+    if (!printHtml(html)) {
+      showToast('无法打开打印视图，请检查浏览器设置后重试', 'error')
     }
-    win.opener = null
-    win.document.open()
-    win.document.write(html)
-    win.document.close()
   }
 
   if (!result) {
@@ -300,7 +341,7 @@ export function RevisionPanel({ onRerun }: { onRerun: () => void }) {
             共 {clauses.length} 条 · 需关注 {riskCount} 处 · 已修改 {changedCount} 条
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="revision-actions flex flex-wrap items-center gap-2">
           {batch && (
             <span className="inline-flex items-center gap-2 rounded-full border border-accent/40 bg-accent/10 px-3 py-1 text-[11px] text-slate-200">
               <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
@@ -317,6 +358,9 @@ export function RevisionPanel({ onRerun }: { onRerun: () => void }) {
           <button type="button" className="btn-ghost min-h-10 text-xs" onClick={undoEdit} disabled={!history.length}>
             <Undo2 className="h-3.5 w-3.5" aria-hidden="true" /> 撤销上一步
           </button>
+          <button type="button" className="btn-ghost min-h-10 text-xs" onClick={redoEdit} disabled={!future.length}>
+            <Undo2 className="h-3.5 w-3.5 -scale-x-100" aria-hidden="true" /> 重做
+          </button>
           <button type="button" className="btn-ghost min-h-10 text-xs" onClick={() => void replaceAllHigh()} disabled={!riskCount || Boolean(batch)}>
             <Sparkles className="h-3.5 w-3.5 text-[#e6cfa1]" aria-hidden="true" /> 一键替换高风险
           </button>
@@ -327,8 +371,8 @@ export function RevisionPanel({ onRerun }: { onRerun: () => void }) {
             {exporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <FileSignature className="h-3.5 w-3.5" aria-hidden="true" />}
             {exporting ? '生成 PDF…' : '下载正式合同 PDF'}
           </button>
-          <button type="button" className="btn-ghost min-h-10 text-xs" onClick={() => exportFormal(true)}>
-            <Printer className="h-3.5 w-3.5" aria-hidden="true" /> 含修订说明
+          <button type="button" className="btn-ghost min-h-10 text-xs" onClick={() => void downloadPdf(true)} disabled={exporting || !changedCount}>
+            <Printer className="h-3.5 w-3.5" aria-hidden="true" /> 含修订说明 PDF
           </button>
         </div>
       </div>
@@ -401,6 +445,18 @@ export function RevisionPanel({ onRerun }: { onRerun: () => void }) {
                     </p>
                   )}
                   <p className="mt-2.5 text-xs leading-6 text-slate-300">{aiPlan?.note || suggestion?.note || activeFinding.advice}</p>
+                  {aiPlan && (
+                    <p className="mt-1 text-[11px] leading-5 text-slate-500">
+                      AI 用时 {((aiPlan.elapsed_ms ?? 0) / 1000).toFixed(1)}s
+                      {aiPlan.usage ? ` · ${(aiPlan.usage.prompt_tokens ?? 0) + (aiPlan.usage.completion_tokens ?? 0)} tokens` : ''}
+                      {aiPlan.cached ? ' · 来自缓存' : ''}
+                    </p>
+                  )}
+                  {aiPlan?.revised && hasPlaceholder(aiPlan.revised) && (
+                    <p className="mt-2 rounded-md border border-risk-medium/40 bg-risk-medium/[0.08] px-2 py-1.5 text-[11px] leading-5 text-risk-medium">
+                      这份 AI 结果含「____」占位符，请先在下方编辑框补全，再点「一键替换此条」。
+                    </p>
+                  )}
                   {activeFinding.citations.length > 0 && (
                     <p className="mt-1 text-[11px] leading-5 text-slate-500">
                       依据：{activeFinding.citations.map((citation) => `${citation.law_name} ${citation.article}`).join('；')}
@@ -411,6 +467,11 @@ export function RevisionPanel({ onRerun }: { onRerun: () => void }) {
                       {aiLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />}
                       {aiLoading ? 'AI 生成中…' : '一键替换此条'}
                     </button>
+                    {aiPlan && (
+                      <button type="button" className="btn-ghost min-h-10 text-xs" onClick={() => void refreshAI()} disabled={aiLoading}>
+                        换一版
+                      </button>
+                    )}
                     {suggestion?.text && plan?.replaceable && (
                       <button type="button" className="btn-ghost min-h-10 text-xs" onClick={appendSuggestion}>只追加建议</button>
                     )}

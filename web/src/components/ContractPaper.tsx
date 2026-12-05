@@ -3,6 +3,8 @@ import clsx from 'clsx'
 import { Eraser, Maximize2, Minus, PenLine, Plus, Printer, RotateCcw, Trash2 } from 'lucide-react'
 import type { ReviewResult } from '@/lib/types'
 import { buildBlocks, contractTitle, paginate, shortHash, splitOversized, type DocBlock, type PaperPage } from '@/lib/contractDoc'
+import { printHtml } from '@/lib/print'
+import { useToast } from '@/store/toastStore'
 import { InkCanvas, type InkStroke } from './InkCanvas'
 
 const PAGE_WIDTH = 794
@@ -57,12 +59,14 @@ export function ContractPaper({ text, result, onRevise }: { text: string; result
   const [pages, setPages] = useState<PaperPage[]>([])
   const [zoom, setZoom] = useState(1)
   const [fitWidth, setFitWidth] = useState(true)
+  const pinch = useRef<{ distance: number; zoom: number } | null>(null)
   const [tool, setTool] = useState<'pen' | 'eraser'>('pen')
   const [inking, setInking] = useState(false)
   const [strokes, setStrokes] = useState<Record<string, InkStroke[]>>({})
   const [lastEditedPage, setLastEditedPage] = useState<string | null>(null)
   const measureRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
+  const showToast = useToast((state) => state.show)
   const storeKey = useMemo(() => (text ? InkStoreKey(text) : ''), [text])
   const title = useMemo(() => contractTitle(text), [text])
   const date = useMemo(() => new Date().toLocaleDateString('zh-CN'), [])
@@ -111,7 +115,7 @@ export function ContractPaper({ text, result, onRevise }: { text: string; result
     if (!element) return
     const compute = () => {
       const available = element.clientWidth - 48
-      setZoom(Math.min(1.05, Math.max(0.45, available / PAGE_WIDTH)))
+      setZoom(Math.min(1.05, Math.max(0.5, available / PAGE_WIDTH)))
     }
     compute()
     const observer = new ResizeObserver(compute)
@@ -175,15 +179,11 @@ export function ContractPaper({ text, result, onRevise }: { text: string; result
         footer { position: absolute; left: 66px; right: 66px; bottom: 30px; display: flex; justify-content: space-between; font-size: 10.5px; color: #8a7f6d; border-top: 1px solid #ddd2bf; padding-top: 8px; }
         .ink { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
       </style></head><body>${pageHtml}
-      <script>window.addEventListener('load', function () { window.print(); });</script>
       </body></html>`
 
-    const printWindow = window.open('', '_blank')
-    if (!printWindow) return
-    printWindow.opener = null
-    printWindow.document.open()
-    printWindow.document.write(doc)
-    printWindow.document.close()
+    if (!printHtml(doc)) {
+      showToast('无法打开打印视图，请检查浏览器设置后重试', 'error')
+    }
   }
 
   if (!text.trim()) {
@@ -265,7 +265,27 @@ export function ContractPaper({ text, result, onRevise }: { text: string; result
         {totalInk > 0 && <span className="ml-2 text-slate-500">已有 {totalInk} 笔批注</span>}
       </p>
 
-      <div ref={scrollRef} className="paper-scroll scroll-area">
+      <div
+        ref={scrollRef}
+        className="paper-scroll scroll-area"
+        onTouchStart={(event) => {
+          if (event.touches.length !== 2) {
+            pinch.current = null
+            return
+          }
+          const [a, b] = [event.touches[0], event.touches[1]]
+          pinch.current = { distance: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), zoom }
+          setFitWidth(false)
+        }}
+        onTouchMove={(event) => {
+          if (event.touches.length !== 2 || !pinch.current) return
+          const [a, b] = [event.touches[0], event.touches[1]]
+          const distance = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
+          if (!pinch.current.distance) return
+          setZoom(Math.min(1.6, Math.max(0.4, pinch.current.zoom * (distance / pinch.current.distance))))
+        }}
+        onTouchEnd={() => { pinch.current = null }}
+      >
         <div className="paper-scale" style={{ width: PAGE_WIDTH * zoom, height: pages.length * (PAGE_HEIGHT + 24) * zoom }}>
           <div style={{ transform: `scale(${zoom})`, transformOrigin: 'top left', width: PAGE_WIDTH }}>
             {pages.map((page) => (

@@ -94,6 +94,7 @@ export default function App() {
   const [toolsOpen, setToolsOpen] = useState(false)
   const [demoLoading, setDemoLoading] = useState(false)
   const slow = useReviewStore((s) => s.slow)
+  const sessionDegraded = useReviewStore((s) => s.sessionDegraded)
   const [scriptRequest, setScriptRequest] = useState(0)
   const [clauseRequest, setClauseRequest] = useState(0)
   const [panelFocus, setPanelFocus] = useState<{ id: string } | null>(null)
@@ -235,6 +236,11 @@ export default function App() {
       <Header onHome={(event) => followPageLink(event, false)} onLogout={handleLogout} onEdit={() => setStep('input')} onReport={() => setStep('report')} />
       <main id="review-main" aria-label="合同审查工作台" tabIndex={-1}>
       <ErrorBanner />
+      {sessionDegraded && (
+        <p role="status" className="mx-4 mt-3 rounded-lg border border-risk-medium/40 bg-risk-medium/[0.08] px-3 py-2 text-xs leading-5 text-risk-medium md:mx-6">
+          上次的审查报告超出本机存储上限，只恢复了合同正文与修订稿。请重新审查以获得最新报告。
+        </p>
+      )}
 
       <Stepper current={step} onSelect={setStep} hasText={Boolean(text.trim())} hasResult={Boolean(result)} />
 
@@ -266,7 +272,8 @@ export default function App() {
                   >
                     <p className="truncate text-[13px] font-medium text-slate-100">{doc.title}</p>
                     <p className="mt-0.5 text-[11px] text-slate-500">
-                      {new Date(doc.at).toLocaleString('zh-CN', { hour12: false })} · {doc.findings} 处风险
+                      {new Date(doc.at).toLocaleString('zh-CN', { hour12: false })} ·{' '}
+                      {doc.verdict ? `上次：${doc.verdict}（高风险 ${doc.high ?? 0}）` : `${doc.findings} 处风险`}
                     </p>
                   </button>
                   <button

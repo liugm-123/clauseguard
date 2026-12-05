@@ -11,6 +11,9 @@ export interface RecentDoc {
   edits: Record<number, string>
   findings: number
   at: number
+  verdict?: string
+  level?: 'high' | 'medium' | 'low'
+  high?: number
 }
 
 export interface EditSnapshot {
@@ -39,6 +42,10 @@ interface ReviewState {
   recent: RecentDoc[]
   /** 修订历史，用于撤销 */
   history: EditSnapshot[]
+  /** 已撤销的步骤，用于重做 */
+  future: EditSnapshot[]
+  /** 上次会话因超出容量只保存了正文 */
+  sessionDegraded: boolean
   /** 从纸面批注跳到修订时带入的条款与选区 */
   revisionFocus: { index: number; quote: string } | null
   /** 已完成事件的时间戳，用于进度动画 */
@@ -54,6 +61,7 @@ interface ReviewState {
   applyEdit: (clauseIndex: number, text: string) => void
   resetDraft: () => void
   undoEdit: () => void
+  redoEdit: () => void
   saveRecent: () => void
   openRecent: (id: string) => void
   removeRecent: (id: string) => void
@@ -70,15 +78,18 @@ const HISTORY_LIMIT = 20
 const SLOW_AFTER_MS = 45_000
 
 interface SavedSession {
-  version: 1 | 2
+  version: 1 | 2 | 3
   text: string
-  result: ReviewResult
+  result: ReviewResult | null
   checked: number[]
   draft?: string
   edits?: Record<number, string>
+  history?: EditSnapshot[]
+  future?: EditSnapshot[]
+  degraded?: boolean
 }
 
-const emptyReview = (): Pick<ReviewState, 'phase' | 'error' | 'steps' | 'tools' | 'clauses' | 'findings' | 'result' | 'selected' | 'checked' | 'history' | 'revisionFocus' | 'streaming' | 'slow'> => ({
+const emptyReview = (): Pick<ReviewState, 'phase' | 'error' | 'steps' | 'tools' | 'clauses' | 'findings' | 'result' | 'selected' | 'checked' | 'history' | 'future' | 'revisionFocus' | 'streaming' | 'slow'> => ({
   phase: 'idle',
   error: null,
   steps: [],
@@ -89,6 +100,7 @@ const emptyReview = (): Pick<ReviewState, 'phase' | 'error' | 'steps' | 'tools' 
   selected: null,
   checked: [],
   history: [],
+  future: [],
   revisionFocus: null,
   streaming: false,
   slow: false,
@@ -100,42 +112,59 @@ function readSession(): SavedSession | null {
     const raw = localStorage.getItem(SESSION_KEY)
     if (!raw) return null
     const data = JSON.parse(raw) as Partial<SavedSession> | null
-    if ((data?.version !== 1 && data?.version !== 2) || typeof data.text !== 'string' || !data.text.trim() || !data.result) return null
+    if (!data) return null
+    const version = data.version
+    if ((version !== 1 && version !== 2 && version !== 3) || typeof data.text !== 'string' || !data.text.trim()) return null
+    if (!data.result && !data.degraded) return null
     return {
-      version: 2,
+      version: 3,
       text: data.text,
-      result: data.result,
+      result: data.result ?? null,
       checked: Array.isArray(data.checked) ? data.checked.filter((item): item is number => typeof item === 'number') : [],
       draft: typeof data.draft === 'string' && data.draft.trim() ? data.draft : data.text,
       edits: data.edits && typeof data.edits === 'object' ? data.edits : {},
+      history: Array.isArray(data.history) ? data.history.slice(-5) : [],
+      future: Array.isArray(data.future) ? data.future.slice(-5) : [],
+      degraded: Boolean(data.degraded),
     }
   } catch {
     return null
   }
 }
 
-function writeSession(state: Pick<ReviewState, 'text' | 'result' | 'checked' | 'draft' | 'edits'>) {
+type SaveMode = 'full' | 'degraded' | 'none'
+
+function writeSession(state: Pick<ReviewState, 'text' | 'result' | 'checked' | 'draft' | 'edits' | 'history' | 'future'>): SaveMode {
   try {
-    if (typeof localStorage === 'undefined') return
+    if (typeof localStorage === 'undefined') return 'none'
     if (!state.result) {
       localStorage.removeItem(SESSION_KEY)
-      return
+      return 'none'
     }
-    const payload = JSON.stringify({
-      version: 2,
+    const base = {
+      version: 3 as const,
       text: state.text,
-      result: state.result,
-      checked: state.checked,
       draft: state.draft,
       edits: state.edits,
-    })
-    if (payload.length > SESSION_LIMIT) {
-      localStorage.removeItem(SESSION_KEY)
-      return
+      checked: state.checked,
+      history: state.history.slice(-5),
+      future: state.future.slice(-5),
     }
-    localStorage.setItem(SESSION_KEY, payload)
+    const payload = JSON.stringify({ ...base, result: state.result })
+    if (payload.length <= SESSION_LIMIT) {
+      localStorage.setItem(SESSION_KEY, payload)
+      return 'full'
+    }
+    // 报告太大：降级为只保存正文与修订稿，避免整份会话静默丢失
+    const degraded = JSON.stringify({ ...base, result: null, degraded: true })
+    if (degraded.length <= SESSION_LIMIT) {
+      localStorage.setItem(SESSION_KEY, degraded)
+      return 'degraded'
+    }
+    localStorage.removeItem(SESSION_KEY)
+    return 'none'
   } catch {
-    /* 隐私模式或配额不足时静默失败，不影响主流程 */
+    return 'none'
   }
 }
 
@@ -208,6 +237,22 @@ export const useReviewStore = create<ReviewState>((set, get, store) => {
     request?.abort()
   }
 
+  const persistSession = (): SaveMode => {
+    const state = get()
+    const mode = writeSession({
+      text: state.text,
+      result: state.result,
+      checked: state.checked,
+      draft: state.draft,
+      edits: state.edits,
+      history: state.history,
+      future: state.future,
+    })
+    if (mode === 'degraded' && !state.sessionDegraded) set({ sessionDegraded: true })
+    if (mode === 'full' && state.sessionDegraded) set({ sessionDegraded: false })
+    return mode
+  }
+
   store.setState = (
     partial: Partial<ReviewState> | ((state: ReviewState) => Partial<ReviewState>),
     replace?: boolean,
@@ -217,7 +262,7 @@ export const useReviewStore = create<ReviewState>((set, get, store) => {
       cancelSample()
       cancelReview()
       clearSession()
-      next = { ...next, ...emptyReview(), draft: next.text, edits: {} }
+      next = { ...next, ...emptyReview(), sessionDegraded: false, draft: next.text, edits: {} }
     }
     if (replace) set(next as ReviewState, true)
     else set(next)
@@ -227,7 +272,7 @@ export const useReviewStore = create<ReviewState>((set, get, store) => {
     ...emptyReview(),
     text: restored?.text ?? '',
     samples: [],
-    phase: restored ? 'done' : 'idle',
+    phase: restored?.result ? 'done' : 'idle',
     result: restored?.result ?? null,
     clauses: restored?.result?.clauses ?? [],
     findings: restored?.result?.findings ?? [],
@@ -237,7 +282,9 @@ export const useReviewStore = create<ReviewState>((set, get, store) => {
     draft: restored?.draft ?? restored?.text ?? '',
     edits: restored?.edits ?? {},
     recent: readDocs(),
-    history: [],
+    history: restored?.history ?? [],
+    future: restored?.future ?? [],
+    sessionDegraded: restored?.degraded ?? false,
     revisionFocus: null,
 
     setText: (text) => store.setState({ text }),
@@ -350,9 +397,10 @@ export const useReviewStore = create<ReviewState>((set, get, store) => {
           draft: state.text,
           edits: {},
           history: [],
+          future: [],
           selected: result.clauses.some((clause) => clause.index === state.selected) ? state.selected : null,
         }))
-        writeSession({ text: get().text, result, checked: get().checked, draft: get().text, edits: {} })
+        persistSession()
         get().saveRecent()
       } catch (err) {
         if (isCurrent()) {
@@ -376,7 +424,7 @@ export const useReviewStore = create<ReviewState>((set, get, store) => {
         ? get().checked.filter((item) => item !== clauseIndex)
         : [...get().checked, clauseIndex]
       set({ checked })
-      writeSession({ text: get().text, result: get().result, checked, draft: get().draft, edits: get().edits })
+      persistSession()
     },
 
     applyEdit: (clauseIndex, text) => {
@@ -389,15 +437,15 @@ export const useReviewStore = create<ReviewState>((set, get, store) => {
       else draft = `${draft.trimEnd()}\n\n${text}`
       const edits = { ...state.edits, [clauseIndex]: text }
       const history = [...state.history, { draft: state.draft || state.text, edits: state.edits, label: `修改第 ${clauseIndex} 条` }].slice(-HISTORY_LIMIT)
-      set({ draft, edits, history })
-      writeSession({ text: state.text, result: state.result, checked: state.checked, draft, edits })
+      set({ draft, edits, history, future: [] })
+      persistSession()
     },
 
     resetDraft: () => {
       const state = get()
       const history = [...state.history, { draft: state.draft, edits: state.edits, label: '重置修改' }].slice(-HISTORY_LIMIT)
-      set({ draft: state.text, edits: {}, history })
-      writeSession({ text: state.text, result: state.result, checked: state.checked, draft: state.text, edits: {} })
+      set({ draft: state.text, edits: {}, history, future: [] })
+      persistSession()
     },
 
     undoEdit: () => {
@@ -405,8 +453,19 @@ export const useReviewStore = create<ReviewState>((set, get, store) => {
       const last = state.history[state.history.length - 1]
       if (!last) return
       const history = state.history.slice(0, -1)
-      set({ draft: last.draft, edits: last.edits, history })
-      writeSession({ text: state.text, result: state.result, checked: state.checked, draft: last.draft, edits: last.edits })
+      const future = [...state.future, { draft: state.draft, edits: state.edits, label: last.label }].slice(-HISTORY_LIMIT)
+      set({ draft: last.draft, edits: last.edits, history, future })
+      persistSession()
+    },
+
+    redoEdit: () => {
+      const state = get()
+      const next = state.future[state.future.length - 1]
+      if (!next) return
+      const future = state.future.slice(0, -1)
+      const history = [...state.history, { draft: state.draft, edits: state.edits, label: next.label }].slice(-HISTORY_LIMIT)
+      set({ draft: next.draft, edits: next.edits, history, future })
+      persistSession()
     },
 
     saveRecent: () => {
@@ -421,6 +480,9 @@ export const useReviewStore = create<ReviewState>((set, get, store) => {
         edits: state.edits,
         findings: state.result.findings.length,
         at: Date.now(),
+        verdict: state.result.verdict,
+        level: state.result.verdict_level,
+        high: state.result.stats.high_risk,
       }
       const list = [entry, ...state.recent.filter((item) => item.text !== state.text)].slice(0, DOCS_LIMIT)
       set({ recent: list })

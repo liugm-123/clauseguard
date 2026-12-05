@@ -101,18 +101,23 @@ def validate_revision(original: str, revised: str) -> list[str]:
     return problems
 
 
-def revise(clause_text: str, scenario: str, advice: str = "", category_name: str = "") -> dict:
+def revise(clause_text: str, scenario: str, advice: str = "", category_name: str = "", nocache: bool = False) -> dict:
+    import time
+
+    started = time.monotonic()
     clause_text, scenario = validate(clause_text, scenario)
     if not llm.available():
         raise RuntimeError("未配置模型 Key")
 
     key = hashlib.sha1(f"{scenario}|{clause_text}".encode("utf-8")).hexdigest()
-    with _CACHE_LOCK:
-        cached = _CACHE.get(key)
-    if cached:
-        return {**cached, "cached": True}
+    if not nocache:
+        with _CACHE_LOCK:
+            cached = _CACHE.get(key)
+        if cached:
+            return {**cached, "cached": True, "elapsed_ms": 0}
 
     data = llm.chat_json(build_messages(clause_text, scenario, advice, category_name), temperature=0.2)
+    usage = data.get("_usage") if isinstance(data, dict) else None
     revised = sanitize_revision(data.get("revised"))
     note = sanitize_revision(data.get("note"))[:MAX_NOTE_CHARS]
 
@@ -128,21 +133,29 @@ def revise(clause_text: str, scenario: str, advice: str = "", category_name: str
                  + "。请保留条款编号与全部金额、去掉占位符，只输出 JSON。"},
             ]
             data = llm.chat_json(repair, temperature=0.1)
+            retry_usage = data.get("_usage") if isinstance(data, dict) else None
+            if retry_usage:
+                usage = {
+                    "prompt_tokens": int(usage.get("prompt_tokens", 0)) + int(retry_usage.get("prompt_tokens", 0)) if usage else retry_usage.get("prompt_tokens"),
+                    "completion_tokens": int(usage.get("completion_tokens", 0)) + int(retry_usage.get("completion_tokens", 0)) if usage else retry_usage.get("completion_tokens"),
+                }
             revised = sanitize_revision(data.get("revised"))
             note = sanitize_revision(data.get("note"))[:MAX_NOTE_CHARS]
             problems = validate_revision(clause_text, revised) if revised else ["返回内容为空"]
             if problems:
                 raise ValueError("AI 改写未通过校验（" + "；".join(problems) + "），请重试或手动改写")
 
+    elapsed = int((time.monotonic() - started) * 1000)
     if not revised:
-        return {"revised": "", "note": note or "模型认为这条不适合自动改写，建议手动处理", "cached": False}
+        return {"revised": "", "note": note or "模型认为这条不适合自动改写，建议手动处理", "cached": False,
+                "usage": usage, "elapsed_ms": elapsed}
 
     result = {"revised": revised, "note": note}
     with _CACHE_LOCK:
         if len(_CACHE) >= _CACHE_LIMIT:
             _CACHE.pop(next(iter(_CACHE)), None)
         _CACHE[key] = result
-    return {**result, "cached": False}
+    return {**result, "cached": False, "usage": usage, "elapsed_ms": elapsed}
 
 
 def clear_cache() -> None:
