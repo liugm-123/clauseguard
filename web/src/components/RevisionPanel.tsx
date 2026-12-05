@@ -42,7 +42,6 @@ export function RevisionPanel({ onRerun }: { onRerun: () => void }) {
   const plan = activeClause && activeFinding ? planRevision(activeClause.text, activeFinding) : null
   const aiPlan = activeClause ? aiPlans[activeClause.index] : undefined
   const effectiveAfter = aiPlan?.revised || plan?.after || ''
-  const effectiveClause = aiPlan?.revised || plan?.clause || ''
   const effectiveBefore = plan?.before || (activeClause ? activeClause.text.slice(0, 140) : '')
   const focusQuote = revisionFocus && activeClause && revisionFocus.index === activeClause.index ? revisionFocus.quote : ''
 
@@ -79,20 +78,30 @@ export function RevisionPanel({ onRerun }: { onRerun: () => void }) {
   const changedCount = clauses.filter((clause) => edits[clause.index] && edits[clause.index] !== clause.text).length
   const riskCount = result?.findings.length ?? 0
 
-  const replaceActive = () => {
-    if (!activeClause || !effectiveClause || effectiveClause === activeClause.text) return
-    applyEdit(activeClause.index, effectiveClause)
-    setValue(effectiveClause)
-    showToast(aiPlan?.revised ? '已用 AI 方案替换该条款' : '已替换该条款并写入修订稿', 'success')
-  }
-
-  const generateAI = async () => {
+  const replaceActive = async () => {
     if (!activeClause || !activeFinding || aiLoading) return
-    if (!aiAvailable) {
-      showToast('当前未配置模型 Key，无法使用 AI 改写', 'info')
+
+    // 有模板：直接替换；没有模板：默认让 AI 生成后立即替换
+    if (plan?.replaceable && plan.clause) {
+      applyEdit(activeClause.index, plan.clause)
+      setValue(plan.clause)
+      showToast('已替换该条款并写入修订稿', 'success')
       return
     }
-    if (!window.confirm('将把这一条条款文本发送至站点配置的外部模型生成修改建议（不会发送整份合同）。继续吗？')) return
+
+    if (aiPlan?.revised) {
+      applyEdit(activeClause.index, aiPlan.revised)
+      setValue(aiPlan.revised)
+      showToast('已用 AI 方案替换该条款', 'success')
+      return
+    }
+
+    if (!aiAvailable) {
+      showToast('这条没有内置模板，且当前未配置模型 Key；请手动编辑后点「保存修改」', 'info')
+      return
+    }
+    if (!window.confirm('这条没有内置模板，将把该条款文本发送至外部模型生成修改方案（不会发送整份合同）。继续吗？')) return
+
     setAiLoading(true)
     try {
       const data = await reviseClause({
@@ -102,8 +111,15 @@ export function RevisionPanel({ onRerun }: { onRerun: () => void }) {
         category_name: result?.category_name,
       })
       setAiPlans((previous) => ({ ...previous, [activeClause.index]: data }))
-      showToast(data.revised ? 'AI 已生成修改方案，可一键替换' : (data.note || '模型未给出可替换文本，请手动改写'), data.revised ? 'success' : 'info')
+      if (!data.revised) {
+        showToast(data.note || '模型未给出可替换文本，请手动改写', 'info')
+        return
+      }
+      applyEdit(activeClause.index, data.revised)
+      setValue(data.revised)
+      showToast('已用 AI 方案替换该条款', 'success')
     } catch (error) {
+      reportError(error, 'revise')
       showToast(error instanceof Error ? error.message : 'AI 改写失败，请稍后重试', 'error')
     } finally {
       setAiLoading(false)
@@ -358,7 +374,7 @@ export function RevisionPanel({ onRerun }: { onRerun: () => void }) {
                 </div>
                 {activeFinding && (
                   <span className={clsx('revision-state', isEdited ? 'revision-state-on' : 'revision-state-ready', aiPlan?.revised && !isEdited && 'revision-state-ai')}>
-                    {isEdited ? '已替换' : aiPlan?.revised ? 'AI 方案' : plan?.replaceable ? '可一键替换' : '需人工改写'}
+                    {isEdited ? '已替换' : aiPlan?.revised ? 'AI 方案' : plan?.replaceable ? '可一键替换' : aiAvailable ? '可由 AI 改写' : '需人工改写'}
                   </span>
                 )}
               </div>
@@ -380,7 +396,9 @@ export function RevisionPanel({ onRerun }: { onRerun: () => void }) {
                       </div>
                     </div>
                   ) : (
-                    <p className="text-xs leading-6 text-slate-400">该风险暂无固定句式，可参考下面的说明自行改写，或让 AI 生成一版。</p>
+                    <p className="text-xs leading-6 text-slate-400">
+                      {aiAvailable ? '这条没有内置模板。点击「一键替换此条」将由 AI 生成修改方案并直接替换。' : '该风险暂无固定句式，可参考下面的说明自行改写。'}
+                    </p>
                   )}
                   <p className="mt-2.5 text-xs leading-6 text-slate-300">{aiPlan?.note || suggestion?.note || activeFinding.advice}</p>
                   {activeFinding.citations.length > 0 && (
@@ -389,16 +407,11 @@ export function RevisionPanel({ onRerun }: { onRerun: () => void }) {
                     </p>
                   )}
                   <div className="mt-3 flex flex-wrap gap-2">
-                    <button type="button" className="btn-primary min-h-10 text-xs" onClick={replaceActive} disabled={!effectiveClause || effectiveClause === activeClause.text}>
-                      <Sparkles className="h-3.5 w-3.5" aria-hidden="true" /> 一键替换此条
+                    <button type="button" className="btn-primary min-h-10 text-xs" onClick={() => void replaceActive()} disabled={aiLoading || !activeFinding}>
+                      {aiLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />}
+                      {aiLoading ? 'AI 生成中…' : '一键替换此条'}
                     </button>
-                    {(!plan?.replaceable || aiPlan) && (
-                      <button type="button" className="btn-ghost min-h-10 text-xs" onClick={() => void generateAI()} disabled={aiLoading || !aiAvailable}>
-                        {aiLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Sparkles className="h-3.5 w-3.5 text-[#e6cfa1]" aria-hidden="true" />}
-                        {aiLoading ? 'AI 生成中…' : aiPlan ? '重新生成' : '用 AI 生成修改方案'}
-                      </button>
-                    )}
-                    {suggestion?.text && !aiPlan && (
+                    {suggestion?.text && plan?.replaceable && (
                       <button type="button" className="btn-ghost min-h-10 text-xs" onClick={appendSuggestion}>只追加建议</button>
                     )}
                     {isEdited && (
@@ -407,7 +420,7 @@ export function RevisionPanel({ onRerun }: { onRerun: () => void }) {
                   </div>
                   {!aiAvailable && !plan?.replaceable && (
                     <p className="mt-2 text-[11px] leading-5 text-slate-500">
-                      当前未配置模型 Key，AI 改写不可用；配置 <code className="text-slate-400">CLAUSEGUARD_API_KEY</code> 后可让模型生成。
+                      这条没有内置模板，且当前未配置模型 Key；可以先在下方手动改写，或配置 <code className="text-slate-400">CLAUSEGUARD_API_KEY</code> 后由 AI 生成。
                     </p>
                   )}
                 </div>
