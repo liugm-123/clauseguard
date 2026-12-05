@@ -23,6 +23,7 @@ export function Stepper({ current, onSelect, hasText, hasResult }: {
     <nav aria-label="审查流程" className="stepper no-print">
       {STEPS.map((step, index) => {
         const disabled = step.key !== 'input' && (!hasText || (step.key === 'report' && !hasResult))
+        const reason = disabled ? (hasText ? '请先完成一次审查' : '请先载入合同') : undefined
         const done = index < currentIndex && !disabled
         const active = step.key === current
         return (
@@ -31,6 +32,8 @@ export function Stepper({ current, onSelect, hasText, hasResult }: {
               type="button"
               className={clsx('stepper-button', active && 'stepper-active', done && 'stepper-done')}
               aria-current={active ? 'step' : undefined}
+              aria-disabled={disabled || undefined}
+              title={reason}
               disabled={disabled}
               onClick={() => onSelect(step.key)}
             >

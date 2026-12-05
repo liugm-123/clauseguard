@@ -157,6 +157,23 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(status, 422)
         self.assertEqual(data["code"], "invalid_revision")
 
+    def test_export_pdf(self):
+        if not app.pdf_export.available():
+            self.skipTest("未安装 reportlab")
+        text = open(os.path.join(DATA, "contracts", "rental_toxic.txt"), encoding="utf-8").read()
+        status, raw = request("POST", "/api/export/pdf", {"text": text, "title": "房屋租赁合同"})
+        self.assertEqual(status, 200)
+        self.assertTrue(raw.startswith(b"%PDF"))
+
+    def test_export_pdf_rejects_short_text(self):
+        status, data = json_request("POST", "/api/export/pdf", {"text": "太短"})
+        self.assertEqual(status, 400)
+
+    def test_client_error_is_logged(self):
+        status, data = json_request("POST", "/api/client_error", {"message": "boom", "context": "test"})
+        self.assertEqual(status, 200)
+        self.assertTrue(data["ok"])
+
     def test_static_headers(self):
         conn = http.client.HTTPConnection("127.0.0.1", PORT, timeout=10)
         conn.request("GET", "/", headers={"Accept-Encoding": "gzip"})

@@ -1,0 +1,33 @@
+# -*- coding: utf-8 -*-
+"""PDF 导出：不触网，验证分块与文件结构。"""
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+import pdf_export  # noqa: E402
+
+
+class PdfExportTest(unittest.TestCase):
+    def test_split_blocks(self):
+        blocks = pdf_export.split_blocks(
+            "房屋租赁合同\n\n出租方：王某\n\n第一条 租金\n每月 2000 元。\n\n第二条 押金\n押金 4000 元。"
+        )
+        self.assertTrue(blocks[0]["preamble"])
+        self.assertEqual(blocks[1]["title"], "第一条 租金")
+        self.assertEqual(blocks[2]["title"], "第二条 押金")
+
+    def test_build_pdf(self):
+        if not pdf_export.available():
+            self.skipTest("未安装 reportlab")
+        data = pdf_export.build_pdf(
+            "房屋租赁合同\n\n第一条 租金\n每月租金 2000 元。\n第二条 押金\n押金 4000 元，退房时退还。",
+            "房屋租赁合同",
+        )
+        self.assertTrue(data.startswith(b"%PDF"))
+        self.assertGreater(len(data), 1500)
+
+
+if __name__ == "__main__":
+    unittest.main()

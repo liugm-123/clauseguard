@@ -6,6 +6,8 @@
 from __future__ import annotations
 
 import hashlib
+import json
+import re
 import threading
 
 import llm
@@ -16,6 +18,10 @@ MAX_NOTE_CHARS = 200
 _CACHE_LIMIT = 128
 _CACHE: dict[str, dict] = {}
 _CACHE_LOCK = threading.Lock()
+
+CLAUSE_NO = re.compile(r"第[一二三四五六七八九十百零〇\d]+条")
+AMOUNT = re.compile(r"(\d[\d,.]*)\s*元")
+PLACEHOLDER = re.compile(r"〔|待填|TBD")
 
 SYSTEM_PROMPT = """你是合同条款修订助手，服务对象是准备签约的大学生。
 请只针对给出的风险点，改写这一条条款，让它对双方公平、可直接写进合同。
@@ -63,6 +69,38 @@ def validate(clause_text: str, scenario: str) -> tuple[str, str]:
     return clause_text.strip(), scenario.strip()
 
 
+def _normalize(value: str) -> str:
+    return re.sub(r"[\s,]", "", value)
+
+
+def validate_revision(original: str, revised: str) -> list[str]:
+    """检查模型改写是否保留了条款编号与金额、没有占位符；返回中文问题列表。"""
+    problems: list[str] = []
+    if not revised.strip():
+        problems.append("返回内容为空")
+        return problems
+
+    numbers = CLAUSE_NO.findall(original)
+    if numbers and not any(number in revised for number in numbers):
+        problems.append(f"缺少原本的条款编号（{numbers[0]}）")
+
+    normalized_revised = _normalize(revised)
+    for amount in AMOUNT.findall(original):
+        if _normalize(amount) not in normalized_revised:
+            problems.append(f"遗漏原文金额 {amount} 元")
+
+    if PLACEHOLDER.search(revised):
+        problems.append("出现〔〕或“待填”等占位符")
+
+    ratio = len(revised) / max(1, len(original))
+    if ratio < 0.4:
+        problems.append("改写后明显过短，可能删掉了原有约定")
+    elif ratio > 2.5:
+        problems.append("改写后明显过长，超出原条款范围")
+
+    return problems
+
+
 def revise(clause_text: str, scenario: str, advice: str = "", category_name: str = "") -> dict:
     clause_text, scenario = validate(clause_text, scenario)
     if not llm.available():
@@ -80,6 +118,22 @@ def revise(clause_text: str, scenario: str, advice: str = "", category_name: str
 
     if len(revised) > MAX_REVISED_CHARS:
         raise ValueError("模型返回的条款过长，请手动改写")
+
+    if revised:
+        problems = validate_revision(clause_text, revised)
+        if problems:
+            repair = build_messages(clause_text, scenario, advice, category_name) + [
+                {"role": "assistant", "content": json.dumps({"revised": revised, "note": note}, ensure_ascii=False)},
+                {"role": "user", "content": "上一版未通过校验：" + "；".join(problems)
+                 + "。请保留条款编号与全部金额、去掉占位符，只输出 JSON。"},
+            ]
+            data = llm.chat_json(repair, temperature=0.1)
+            revised = sanitize_revision(data.get("revised"))
+            note = sanitize_revision(data.get("note"))[:MAX_NOTE_CHARS]
+            problems = validate_revision(clause_text, revised) if revised else ["返回内容为空"]
+            if problems:
+                raise ValueError("AI 改写未通过校验（" + "；".join(problems) + "），请重试或手动改写")
+
     if not revised:
         return {"revised": "", "note": note or "模型认为这条不适合自动改写，建议手动处理", "cached": False}
 

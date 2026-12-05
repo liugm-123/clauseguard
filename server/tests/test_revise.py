@@ -3,6 +3,7 @@
 import os
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.pop("CLAUSEGUARD_API_KEY", None)
@@ -34,9 +35,39 @@ class ReviseTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             revise.validate("正常条款", " ")
 
+    def test_validate_revision_keeps_number_and_amount(self):
+        original = "第七条 转租\n乙方不得转租，租金 2000 元。"
+        self.assertEqual(revise.validate_revision(original, "第七条 转租\n乙方转租须经甲方书面同意，租金 2000 元照付。"), [])
+
+        problems = revise.validate_revision(original, "乙方转租须经甲方书面同意，租金 2000 元照付。")
+        self.assertTrue(any("条款编号" in item for item in problems))
+
+        problems = revise.validate_revision(original, "第七条 转租\n乙方转租须经甲方书面同意。")
+        self.assertTrue(any("金额" in item for item in problems))
+
+        problems = revise.validate_revision(original, "第七条 转租\n押金为人民币〔金额〕元。")
+        self.assertTrue(any("占位符" in item for item in problems))
+
     def test_revise_without_key_raises(self):
         with self.assertRaises(RuntimeError):
             revise.revise("乙方提前退租须支付违约金 6 个月租金。", "违约金过高")
+
+    def test_revise_retries_when_validation_fails(self):
+        bad = {"revised": "第七条 转租\n乙方转租须经甲方书面同意。", "note": "第一版"}
+        good = {"revised": "第七条 转租\n乙方转租须经甲方书面同意，原租金 2000 元不变。", "note": "第二版"}
+        with mock.patch.object(revise.llm, "available", return_value=True), \
+                mock.patch.object(revise.llm, "chat_json", side_effect=[bad, good]) as chat:
+            result = revise.revise("第七条 转租\n乙方不得转租，租金 2000 元。", "限制转租")
+        self.assertEqual(chat.call_count, 2)
+        self.assertIn("2000 元", result["revised"])
+        self.assertEqual(result["note"], "第二版")
+
+    def test_revise_raises_when_retry_still_invalid(self):
+        bad = {"revised": "第七条 转租\n乙方转租须经甲方书面同意。", "note": "第一版"}
+        with mock.patch.object(revise.llm, "available", return_value=True), \
+                mock.patch.object(revise.llm, "chat_json", side_effect=[bad, bad]):
+            with self.assertRaises(ValueError):
+                revise.revise("第七条 转租\n乙方不得转租，租金 2000 元。", "限制转租")
 
 
 if __name__ == "__main__":

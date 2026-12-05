@@ -1,15 +1,13 @@
-import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type MouseEvent } from 'react'
 import clsx from 'clsx'
 import { AlertTriangle, ArrowRight, MessageSquareQuote, ScrollText, ShieldAlert, X } from 'lucide-react'
 import { ClausePane } from '@/components/ClausePane'
 import { ContractInput } from '@/components/ContractInput'
-import { ContractPaper } from '@/components/ContractPaper'
 import { FindingPane } from '@/components/FindingPane'
 import { Header } from '@/components/Header'
 import { LetterModal } from '@/components/LetterModal'
 import { LoginGate } from '@/components/LoginGate'
 import { PipelineBar } from '@/components/PipelineBar'
-import { RevisionPanel } from '@/components/RevisionPanel'
 import { RightPane } from '@/components/RightPane'
 import { ReviewGuide } from '@/components/ReviewGuide'
 import { ReportExportButton } from '@/components/ReportExportButton'
@@ -18,8 +16,15 @@ import { Welcome } from '@/components/Welcome'
 import { getSample } from '@/lib/api'
 import type { RiskLevel } from '@/lib/types'
 import { useAuthStore } from '@/store/authStore'
-import { useReviewStore } from '@/store/reviewStore'
+import { clearClientData, useReviewStore } from '@/store/reviewStore'
 import { useToast } from '@/store/toastStore'
+
+const ContractPaper = lazy(() => import('@/components/ContractPaper').then((module) => ({ default: module.ContractPaper })))
+const RevisionPanel = lazy(() => import('@/components/RevisionPanel').then((module) => ({ default: module.RevisionPanel })))
+
+function ViewLoading() {
+  return <div className="panel mx-4 mt-4 p-10 text-center text-sm text-slate-400 md:mx-6">正在载入视图…</div>
+}
 
 type MobileTab = 'clause' | 'finding' | 'right'
 const riskPriority: RiskLevel[] = ['high', 'medium', 'low']
@@ -77,6 +82,11 @@ export default function App() {
   const findings = useReviewStore((s) => s.findings)
   const result = useReviewStore((s) => s.result)
   const text = useReviewStore((s) => s.text)
+  const recent = useReviewStore((s) => s.recent)
+  const openRecent = useReviewStore((s) => s.openRecent)
+  const removeRecent = useReviewStore((s) => s.removeRecent)
+  const focusRevision = useReviewStore((s) => s.focusRevision)
+  const showToast = useToast((s) => s.show)
   const [inWorkspace, setInWorkspace] = useState(isWorkspaceLocation)
   const [step, setStep] = useState<WorkspaceStep>(() => (useReviewStore.getState().result ? 'report' : 'input'))
   const [letterOpen, setLetterOpen] = useState(false)
@@ -200,6 +210,13 @@ export default function App() {
     void useReviewStore.getState().runReview()
   }
 
+  const handleLogout = () => {
+    if (!window.confirm('退出登录？本机保存的合同、批注与修订记录会一并清除。')) return
+    clearClientData()
+    useReviewStore.getState().reset()
+    logout()
+  }
+
   const previousPhase = useRef(phase)
   useEffect(() => {
     if (previousPhase.current === 'reviewing' && phase === 'done') setStep('report')
@@ -215,7 +232,7 @@ export default function App() {
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-[1560px] flex-col">
-      <Header onHome={(event) => followPageLink(event, false)} onLogout={logout} onEdit={() => setStep('input')} onReport={() => setStep('report')} />
+      <Header onHome={(event) => followPageLink(event, false)} onLogout={handleLogout} onEdit={() => setStep('input')} onReport={() => setStep('report')} />
       <main id="review-main" aria-label="合同审查工作台" tabIndex={-1}>
       <ErrorBanner />
 
@@ -230,6 +247,41 @@ export default function App() {
           </p>
         </div>
         <ContractInput />
+        {recent.length > 0 && (
+          <section className="mx-4 mt-5 md:mx-6" aria-labelledby="recent-title">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h3 id="recent-title" className="step-eyebrow">最近打开（本机保存）</h3>
+              <p className="text-[11px] text-slate-500">最多 5 份，载入后需要重新审查</p>
+            </div>
+            <ul className="mt-2 grid gap-2 md:grid-cols-2">
+              {recent.map((doc) => (
+                <li key={doc.id} className="panel flex items-center justify-between gap-3 px-4 py-3">
+                  <button
+                    type="button"
+                    className="min-w-0 flex-1 text-left"
+                    onClick={() => {
+                      openRecent(doc.id)
+                      showToast('已载入历史合同，请重新开始审查', 'info')
+                    }}
+                  >
+                    <p className="truncate text-[13px] font-medium text-slate-100">{doc.title}</p>
+                    <p className="mt-0.5 text-[11px] text-slate-500">
+                      {new Date(doc.at).toLocaleString('zh-CN', { hour12: false })} · {doc.findings} 处风险
+                    </p>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-ghost min-h-9 px-2 text-[11px]"
+                    aria-label={`删除 ${doc.title}`}
+                    onClick={() => removeRecent(doc.id)}
+                  >
+                    删除
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         <div className="mx-4 mt-4 grid gap-3 md:mx-6 md:grid-cols-3">
           {[
             ['先脱敏，再审查', '姓名、证件号、电话可以替换成「甲方/乙方」；正文不会被上传到模型。'],
@@ -249,11 +301,22 @@ export default function App() {
           <p className="step-eyebrow">步骤 3 / 4 · 纸质批注</p>
           <button type="button" className="btn-ghost min-h-9 text-xs" onClick={() => setStep('revise')}>下一步：修订合同</button>
         </div>
-        <ContractPaper text={text} result={result} />
+        <Suspense fallback={<ViewLoading />}>
+          <ContractPaper
+            text={text}
+            result={result}
+            onRevise={(index, quote) => {
+              focusRevision(index, quote)
+              setStep('revise')
+            }}
+          />
+        </Suspense>
       </>}
       {step === 'revise' && <>
         <p className="step-eyebrow mx-4 mt-4 md:mx-6">步骤 4 / 4 · 合同修订</p>
-        <RevisionPanel onRerun={rerunDraft} />
+        <Suspense fallback={<ViewLoading />}>
+          <RevisionPanel onRerun={rerunDraft} />
+        </Suspense>
       </>}
 
       {step === 'report' && <>

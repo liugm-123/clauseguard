@@ -39,6 +39,13 @@ describe('suggestRevision', () => {
     expect(suggestRevision(finding({ scenario: '试用期过长' })).text).toContain('试用期')
   })
 
+  it('新增模板覆盖转租、提前退租、竞业与培训贷', () => {
+    expect(suggestRevision(finding({ scenario: '限制转租' })).text).toContain('转租')
+    expect(suggestRevision(finding({ scenario: '提前退租没收租金' })).text).toContain('30 日')
+    expect(suggestRevision(finding({ scenario: '竞业限制' })).text).toContain('经济补偿')
+    expect(suggestRevision(finding({ scenario: '培训贷分期' })).text).toContain('分期贷款')
+  })
+
   it('没有匹配时只返回建议说明', () => {
     const suggestion = suggestRevision(finding({ scenario: '其他问题', advice: '请律师核对' }))
     expect(suggestion.text).toBe('')
@@ -82,10 +89,10 @@ describe('planRevision', () => {
   })
 
   it('advice 里的通用词不会把无关条款误配成违约金模板', () => {
-    const plan = planRevision('第七条 转租\n乙方不得转租、不得提前退租，否则甲方有权没收全部租金。', finding({
-      clause_title: '第七条 转租',
-      scenario: '限制转租 / 提前退租没收全部租金',
-      advice: '违约金无法覆盖实际损失，且没收全部租金缺乏依据',
+    const plan = planRevision('第八条 其他约定\n双方口头承诺同样有效，未尽事宜由甲方解释。', finding({
+      clause_title: '第八条 其他约定',
+      scenario: '阴阳合同 / 口头承诺不入合同',
+      advice: '违约金条款无法覆盖实际损失，口头承诺也无法举证',
     }))
     expect(plan.replaceable).toBe(false)
   })

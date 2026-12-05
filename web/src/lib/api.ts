@@ -82,6 +82,16 @@ export async function reviseClause(body: ReviseRequest): Promise<ReviseResult> {
   return (await res.json()) as ReviseResult
 }
 
+export async function exportContractPdf(text: string, title?: string): Promise<Blob> {
+  const res = await request('/api/export/pdf', {
+    method: 'POST',
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ text, title }),
+  })
+  if (!res.ok) throw new Error(await readError(res))
+  return await res.blob()
+}
+
 export async function callTool(name: string, args: Record<string, unknown>) {
   const res = await request(`/api/tools/${name}`, {
     method: 'POST',

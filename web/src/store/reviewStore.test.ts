@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReviewResult } from '@/lib/types'
+import { clearClientData } from './reviewStore'
 
 const SESSION_KEY = 'clauseguard.session.v1'
 
@@ -70,5 +71,44 @@ describe('reviewStore 会话持久化', () => {
     localStorage.setItem(SESSION_KEY, JSON.stringify({ version: 99, text: '旧版本数据', result }))
     const { useReviewStore } = await import('./reviewStore')
     expect(useReviewStore.getState().phase).toBe('idle')
+  })
+
+  it('撤销上一步可以恢复修订稿', async () => {
+    const { useReviewStore } = await import('./reviewStore')
+    useReviewStore.getState().setText('一份足够长的合同正文，用于测试撤销。')
+    useReviewStore.setState({ phase: 'done', result })
+    const store = useReviewStore.getState()
+    store.applyEdit(1, '修改后的条款文本')
+    expect(useReviewStore.getState().draft).toContain('修改后的条款文本')
+    useReviewStore.getState().undoEdit()
+    expect(useReviewStore.getState().draft).not.toContain('修改后的条款文本')
+  })
+
+  it('最近合同可保存、载入与删除', async () => {
+    const { useReviewStore } = await import('./reviewStore')
+    useReviewStore.getState().setText('一份足够长的合同正文，用于测试最近合同。')
+    useReviewStore.setState({ phase: 'done', result })
+    useReviewStore.getState().saveRecent()
+    const recent = useReviewStore.getState().recent
+    expect(recent).toHaveLength(1)
+
+    useReviewStore.getState().openRecent(recent[0].id)
+    expect(useReviewStore.getState().text).toContain('最近合同')
+    expect(useReviewStore.getState().result).toBeNull()
+
+    useReviewStore.getState().removeRecent(recent[0].id)
+    expect(useReviewStore.getState().recent).toHaveLength(0)
+  })
+
+  it('清除本机数据会删除会话、合同与批注', () => {
+    localStorage.setItem('clauseguard.session.v1', '{}')
+    localStorage.setItem('clauseguard.docs.v1', '[]')
+    localStorage.setItem('clauseguard.ink.v1.abc', '{}')
+    localStorage.setItem('other.key', 'keep')
+    clearClientData()
+    expect(localStorage.getItem('clauseguard.session.v1')).toBeNull()
+    expect(localStorage.getItem('clauseguard.docs.v1')).toBeNull()
+    expect(localStorage.getItem('clauseguard.ink.v1.abc')).toBeNull()
+    expect(localStorage.getItem('other.key')).toBe('keep')
   })
 })

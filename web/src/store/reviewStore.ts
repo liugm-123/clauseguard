@@ -3,6 +3,22 @@ import { getSample, getSamples, streamReview } from '@/lib/api'
 import type { ReviewOptions } from '@/lib/api'
 import type { Clause, Phase, Finding, ReviewResult, Sample, Step, ToolCall } from '@/lib/types'
 
+export interface RecentDoc {
+  id: string
+  title: string
+  text: string
+  draft: string
+  edits: Record<number, string>
+  findings: number
+  at: number
+}
+
+export interface EditSnapshot {
+  draft: string
+  edits: Record<number, string>
+  label: string
+}
+
 interface ReviewState {
   text: string
   phase: Phase
@@ -19,6 +35,12 @@ interface ReviewState {
   edits: Record<number, string>
   /** 人工核对过的条款序号（只影响清单，不影响风险等级） */
   checked: number[]
+  /** 最近合同（本机保存，最多 5 份） */
+  recent: RecentDoc[]
+  /** 修订历史，用于撤销 */
+  history: EditSnapshot[]
+  /** 从纸面批注跳到修订时带入的条款与选区 */
+  revisionFocus: { index: number; quote: string } | null
   /** 已完成事件的时间戳，用于进度动画 */
   streaming: boolean
   /** 长时间没有收到任何事件时给出提示（免费托管有 60 秒请求上限） */
@@ -31,11 +53,20 @@ interface ReviewState {
   toggleChecked: (clauseIndex: number) => void
   applyEdit: (clauseIndex: number, text: string) => void
   resetDraft: () => void
+  undoEdit: () => void
+  saveRecent: () => void
+  openRecent: (id: string) => void
+  removeRecent: (id: string) => void
+  focusRevision: (index: number, quote?: string) => void
   reset: () => void
 }
 
 const SESSION_KEY = 'clauseguard.session.v1'
+const DOCS_KEY = 'clauseguard.docs.v1'
 const SESSION_LIMIT = 1_200_000
+const DOCS_BYTES = 600_000
+const DOCS_LIMIT = 5
+const HISTORY_LIMIT = 20
 const SLOW_AFTER_MS = 45_000
 
 interface SavedSession {
@@ -47,7 +78,7 @@ interface SavedSession {
   edits?: Record<number, string>
 }
 
-const emptyReview = (): Pick<ReviewState, 'phase' | 'error' | 'steps' | 'tools' | 'clauses' | 'findings' | 'result' | 'selected' | 'checked' | 'streaming' | 'slow'> => ({
+const emptyReview = (): Pick<ReviewState, 'phase' | 'error' | 'steps' | 'tools' | 'clauses' | 'findings' | 'result' | 'selected' | 'checked' | 'history' | 'revisionFocus' | 'streaming' | 'slow'> => ({
   phase: 'idle',
   error: null,
   steps: [],
@@ -57,6 +88,8 @@ const emptyReview = (): Pick<ReviewState, 'phase' | 'error' | 'steps' | 'tools' 
   result: null,
   selected: null,
   checked: [],
+  history: [],
+  revisionFocus: null,
   streaming: false,
   slow: false,
 })
@@ -114,6 +147,49 @@ function clearSession() {
   }
 }
 
+function readDocs(): RecentDoc[] {
+  try {
+    if (typeof localStorage === 'undefined') return []
+    const raw = localStorage.getItem(DOCS_KEY)
+    if (!raw) return []
+    const list = JSON.parse(raw) as RecentDoc[]
+    if (!Array.isArray(list)) return []
+    return list.filter((item) => item && typeof item.text === 'string' && item.text.trim()).slice(0, DOCS_LIMIT)
+  } catch {
+    return []
+  }
+}
+
+function writeDocs(list: RecentDoc[]) {
+  try {
+    if (typeof localStorage === 'undefined') return
+    const trimmed = list.slice(0, DOCS_LIMIT)
+    const payload = JSON.stringify(trimmed)
+    if (payload.length > DOCS_BYTES) {
+      localStorage.setItem(DOCS_KEY, JSON.stringify(trimmed.slice(0, Math.max(1, Math.floor(trimmed.length / 2)))))
+      return
+    }
+    localStorage.setItem(DOCS_KEY, payload)
+  } catch {
+    /* 配额不足时忽略 */
+  }
+}
+
+/** 退出登录时清空本机合同、批注与会话 */
+export function clearClientData() {
+  try {
+    if (typeof localStorage === 'undefined') return
+    const keys: string[] = []
+    for (let index = 0; index < localStorage.length; index += 1) {
+      const key = localStorage.key(index)
+      if (key && (key === SESSION_KEY || key === DOCS_KEY || key.startsWith('clauseguard.ink.'))) keys.push(key)
+    }
+    keys.forEach((key) => localStorage.removeItem(key))
+  } catch {
+    /* ignore */
+  }
+}
+
 const restored = readSession()
 
 export const useReviewStore = create<ReviewState>((set, get, store) => {
@@ -160,6 +236,9 @@ export const useReviewStore = create<ReviewState>((set, get, store) => {
     checked: restored?.checked ?? [],
     draft: restored?.draft ?? restored?.text ?? '',
     edits: restored?.edits ?? {},
+    recent: readDocs(),
+    history: [],
+    revisionFocus: null,
 
     setText: (text) => store.setState({ text }),
 
@@ -270,9 +349,11 @@ export const useReviewStore = create<ReviewState>((set, get, store) => {
           tools: result.tools,
           draft: state.text,
           edits: {},
+          history: [],
           selected: result.clauses.some((clause) => clause.index === state.selected) ? state.selected : null,
         }))
         writeSession({ text: get().text, result, checked: get().checked, draft: get().text, edits: {} })
+        get().saveRecent()
       } catch (err) {
         if (isCurrent()) {
           set({
@@ -307,15 +388,61 @@ export const useReviewStore = create<ReviewState>((set, get, store) => {
       if (source && draft.includes(source)) draft = draft.replace(source, text)
       else draft = `${draft.trimEnd()}\n\n${text}`
       const edits = { ...state.edits, [clauseIndex]: text }
-      set({ draft, edits })
+      const history = [...state.history, { draft: state.draft || state.text, edits: state.edits, label: `修改第 ${clauseIndex} 条` }].slice(-HISTORY_LIMIT)
+      set({ draft, edits, history })
       writeSession({ text: state.text, result: state.result, checked: state.checked, draft, edits })
     },
 
     resetDraft: () => {
       const state = get()
-      set({ draft: state.text, edits: {} })
+      const history = [...state.history, { draft: state.draft, edits: state.edits, label: '重置修改' }].slice(-HISTORY_LIMIT)
+      set({ draft: state.text, edits: {}, history })
       writeSession({ text: state.text, result: state.result, checked: state.checked, draft: state.text, edits: {} })
     },
+
+    undoEdit: () => {
+      const state = get()
+      const last = state.history[state.history.length - 1]
+      if (!last) return
+      const history = state.history.slice(0, -1)
+      set({ draft: last.draft, edits: last.edits, history })
+      writeSession({ text: state.text, result: state.result, checked: state.checked, draft: last.draft, edits: last.edits })
+    },
+
+    saveRecent: () => {
+      const state = get()
+      if (!state.text.trim() || !state.result) return
+      const title = state.text.split('\n').map((line) => line.trim()).find(Boolean)?.slice(0, 40) || '未命名合同'
+      const entry: RecentDoc = {
+        id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+        title,
+        text: state.text,
+        draft: state.draft,
+        edits: state.edits,
+        findings: state.result.findings.length,
+        at: Date.now(),
+      }
+      const list = [entry, ...state.recent.filter((item) => item.text !== state.text)].slice(0, DOCS_LIMIT)
+      set({ recent: list })
+      writeDocs(list)
+    },
+
+    openRecent: (id) => {
+      const doc = get().recent.find((item) => item.id === id)
+      if (!doc) return
+      cancelSample()
+      cancelReview()
+      clearSession()
+      set({ ...emptyReview(), text: doc.text, draft: doc.draft, edits: doc.edits })
+    },
+
+    removeRecent: (id) => {
+      const list = get().recent.filter((item) => item.id !== id)
+      set({ recent: list })
+      writeDocs(list)
+    },
+
+    focusRevision: (index, quote = '') => set({ selected: index, revisionFocus: { index, quote: quote.trim() } }),
 
     reset: () => {
       cancelSample()

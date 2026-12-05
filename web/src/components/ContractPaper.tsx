@@ -52,7 +52,7 @@ function loadInk(key: string): Record<string, InkStroke[]> {
   }
 }
 
-export function ContractPaper({ text, result }: { text: string; result: ReviewResult | null }) {
+export function ContractPaper({ text, result, onRevise }: { text: string; result: ReviewResult | null; onRevise?: (index: number, quote: string) => void }) {
   const blocks = useMemo(() => splitOversized(buildBlocks(text, result)), [text, result])
   const [pages, setPages] = useState<PaperPage[]>([])
   const [zoom, setZoom] = useState(1)
@@ -285,6 +285,22 @@ export function ContractPaper({ text, result }: { text: string; result: ReviewRe
                       {(block.title && !block.isPreamble) && <h3 className="paper-block-title">{block.title}</h3>}
                       <p className="paper-block-text">{withEvidence(bodyText(block), block.finding?.evidence_quote)}</p>
                       {block.risk && <span className={`paper-risk-badge paper-risk-badge-${block.risk}`}>{RISK_LABEL[block.risk]}</span>}
+                      {onRevise && block.risk && (
+                        <button
+                          type="button"
+                          className="paper-revise no-print"
+                          onClick={(event) => {
+                            const blockElement = event.currentTarget.closest('.paper-block')
+                            const selection = window.getSelection()
+                            const quote = selection && selection.rangeCount && blockElement && selection.anchorNode && blockElement.contains(selection.anchorNode)
+                              ? selection.toString().trim().slice(0, 200)
+                              : ''
+                            onRevise(block.index, quote)
+                          }}
+                        >
+                          去修订
+                        </button>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -292,6 +308,9 @@ export function ContractPaper({ text, result }: { text: string; result: ReviewRe
                   <span>ClauseGuard · 仅供核对，不构成法律意见</span>
                   <span>第 {page.page} / {pages.length} 页</span>
                 </footer>
+                <p className="sr-only">
+                  第 {page.page} 页包含 {(strokes[String(page.page)] ?? []).length} 笔手写批注。批注为视觉标注，不参与文本检索；可使用「导出批注合同」打印查看。
+                </p>
                 <div className={clsx('paper-ink', !inking && 'paper-ink-idle')}>
                   <InkCanvas
                     pageKey={String(page.page)}

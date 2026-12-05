@@ -842,6 +842,10 @@ body {
   pointer-events: none;
 }
 
+.paper-ink-idle {
+  pointer-events: none;
+}
+
 .ink-canvas {
   display: block;
   width: 100%;
@@ -869,6 +873,27 @@ body {
   font-family: 'Microsoft YaHei', 'PingFang SC', sans-serif;
   font-size: 11px;
   color: #9c2f27;
+}
+
+.paper-revise {
+  position: absolute;
+  right: 0;
+  bottom: 2px;
+  z-index: 6;
+  border-radius: 6px;
+  border: 1px solid rgba(146, 118, 74, .4);
+  background: rgba(255, 253, 248, .92);
+  padding: .1rem .4rem;
+  font-family: 'Microsoft YaHei', 'PingFang SC', sans-serif;
+  font-size: 10.5px;
+  color: #7a5a2c;
+  opacity: 0;
+  transition: opacity .15s ease;
+}
+
+.paper-block:hover .paper-revise,
+.paper-revise:focus-visible {
+  opacity: 1;
 }
 
 .paper-measure {

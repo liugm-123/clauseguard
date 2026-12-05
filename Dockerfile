@@ -6,13 +6,20 @@ RUN npm ci || npm install
 COPY web/ ./
 RUN npm run build
 
-# ---------- 阶段 2：运行后端（零第三方依赖） ----------
+# ---------- 阶段 2：运行后端（标准库 + 可选 PDF 依赖） ----------
 FROM python:3.12-slim
 WORKDIR /app
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PORT=8000 \
     HOST=0.0.0.0
+
+# 服务端 PDF 导出：中文字体 + reportlab（缺失时接口自动回退浏览器打印）
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends fonts-wqy-zenhei \
+    && rm -rf /var/lib/apt/lists/*
+RUN pip install --no-cache-dir reportlab==4.2.5
+
 COPY server/ ./server/
 COPY --from=web /app/web/dist ./web/dist
 EXPOSE 8000

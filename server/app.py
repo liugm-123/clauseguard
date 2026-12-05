@@ -25,13 +25,14 @@ import time
 
 from collections import defaultdict, deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse, parse_qs
+from urllib.parse import urlparse, parse_qs, quote
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import engine  # noqa: E402
 import guards  # noqa: E402
 import llm  # noqa: E402
+import pdf_export  # noqa: E402
 import revise  # noqa: E402
 import tools  # noqa: E402
 
@@ -200,6 +201,18 @@ class Handler(BaseHTTPRequestHandler):
             return "public, max-age=31536000, immutable"
         return "public, max-age=86400"
 
+    def send_bytes(self, payload: bytes, content_type: str, headers: dict | None = None):
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(payload)))
+        self.send_header("Cache-Control", "no-store")
+        for key, value in (headers or {}).items():
+            self.send_header(key, value)
+        self._security_headers()
+        self._cors()
+        self.end_headers()
+        self.wfile.write(payload)
+
     # -- SSE --------------------------------------------------------------- #
     def start_sse(self):
         self.send_response(200)
@@ -318,6 +331,34 @@ class Handler(BaseHTTPRequestHandler):
                         return self.send_json({"error": "当前未配置模型 Key，无法使用 AI 改写", "code": "llm_unavailable"}, 503)
                     return self.send_json({"error": "模型服务暂不可用，请稍后重试", "code": "llm_error"}, 502)
                 return self.send_json(result)
+
+            if path == "/api/export/pdf":
+                text = (body.get("text") or "").strip()
+                if len(text) < 20:
+                    return self.send_json({"error": "合同内容太短，无法导出"}, 400)
+                if len(text) > 20000:
+                    return self.send_json({"error": "合同超过 20,000 字，请分段导出", "code": "text_too_long"}, 413)
+                if not pdf_export.available():
+                    return self.send_json({"error": "服务端未安装 PDF 组件，请使用浏览器打印", "code": "pdf_unavailable"}, 501)
+                try:
+                    payload = pdf_export.build_pdf(text, body.get("title") or None)
+                except Exception:
+                    return self.send_json({"error": "PDF 生成失败，请改用浏览器打印", "code": "pdf_failed"}, 502)
+                filename = quote(f"{body.get('title') or '合同'}.pdf")
+                return self.send_bytes(
+                    payload,
+                    "application/pdf",
+                    {"Content-Disposition": f"attachment; filename=\"contract.pdf\"; filename*=UTF-8''{filename}"},
+                )
+
+            if path == "/api/client_error":
+                message = str(body.get("message") or "").strip()[:300]
+                if not message:
+                    return self.send_json({"error": "message required"}, 400)
+                context = str(body.get("context") or "")[:120]
+                location = str(body.get("url") or "")[:160]
+                print(f"[clauseguard][client-error] {guards.redact(context)} | {guards.redact(message)} | {location}")
+                return self.send_json({"ok": True})
 
             return self.send_json({"error": "not found"}, 404)
         except engine.ReviewLimitError as exc:

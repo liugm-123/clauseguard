@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import clsx from 'clsx'
-import { CheckCheck, FileSignature, Loader2, Printer, RotateCcw, Sparkles, TriangleAlert } from 'lucide-react'
-import { reviseClause, type ReviseResult } from '@/lib/api'
+import { CheckCheck, FileSignature, Loader2, Printer, RotateCcw, Sparkles, TriangleAlert, Undo2 } from 'lucide-react'
+import { reviseClause, exportContractPdf, type ReviseResult } from '@/lib/api'
+import { reportError } from '@/lib/telemetry'
 import { buildBlocks, contractTitle } from '@/lib/contractDoc'
 import { planRevision, suggestRevision } from '@/lib/revision'
 import type { RiskLevel } from '@/lib/types'
@@ -20,6 +21,9 @@ export function RevisionPanel({ onRerun }: { onRerun: () => void }) {
   const edits = useReviewStore((state) => state.edits)
   const applyEdit = useReviewStore((state) => state.applyEdit)
   const resetDraft = useReviewStore((state) => state.resetDraft)
+  const undoEdit = useReviewStore((state) => state.undoEdit)
+  const history = useReviewStore((state) => state.history)
+  const revisionFocus = useReviewStore((state) => state.revisionFocus)
   const showToast = useToast((state) => state.show)
 
   const clauses = useMemo(() => result?.clauses.filter((clause) => !clause.is_preamble) ?? [], [result])
@@ -28,6 +32,9 @@ export function RevisionPanel({ onRerun }: { onRerun: () => void }) {
   const [aiPlans, setAiPlans] = useState<Record<number, ReviseResult>>({})
   const [aiLoading, setAiLoading] = useState(false)
   const [aiAvailable, setAiAvailable] = useState(false)
+  const [batch, setBatch] = useState<{ done: number; total: number } | null>(null)
+  const [exporting, setExporting] = useState(false)
+  const cancelBatch = useRef(false)
 
   const activeClause = clauses.find((clause) => clause.index === selected) ?? null
   const activeFinding = result?.findings.find((finding) => finding.clause_index === selected) ?? null
@@ -37,6 +44,7 @@ export function RevisionPanel({ onRerun }: { onRerun: () => void }) {
   const effectiveAfter = aiPlan?.revised || plan?.after || ''
   const effectiveClause = aiPlan?.revised || plan?.clause || ''
   const effectiveBefore = plan?.before || (activeClause ? activeClause.text.slice(0, 140) : '')
+  const focusQuote = revisionFocus && activeClause && revisionFocus.index === activeClause.index ? revisionFocus.quote : ''
 
   useEffect(() => {
     let cancelled = false
@@ -58,6 +66,10 @@ export function RevisionPanel({ onRerun }: { onRerun: () => void }) {
     const firstRisk = result?.findings[0]?.clause_index
     setSelected(firstRisk ?? clauses[0]?.index ?? null)
   }, [clauses, result, selected])
+
+  useEffect(() => {
+    if (revisionFocus) setSelected(revisionFocus.index)
+  }, [revisionFocus])
 
   useEffect(() => {
     if (!activeClause) return
@@ -98,23 +110,87 @@ export function RevisionPanel({ onRerun }: { onRerun: () => void }) {
     }
   }
 
-  const replaceAllHigh = () => {
+  const replaceAllHigh = async () => {
     if (!result) return
     const targets = result.findings.filter((finding) => finding.risk_level === 'high')
     if (!targets.length) return
     if (!window.confirm(`将用内置建议替换 ${targets.length} 条高风险条款，替换后仍可在右侧继续编辑。继续吗？`)) return
     let count = 0
+    const pending: Array<{ clause: (typeof clauses)[number]; finding: (typeof targets)[number] }> = []
     for (const finding of targets) {
       const clause = clauses.find((item) => item.index === finding.clause_index)
       if (!clause) continue
       const current = useReviewStore.getState().edits[clause.index]
       if (current && current !== clause.text) continue
       const itemPlan = planRevision(clause.text, finding)
-      if (!itemPlan.replaceable) continue
-      applyEdit(clause.index, itemPlan.clause)
-      count += 1
+      if (itemPlan.replaceable) {
+        applyEdit(clause.index, itemPlan.clause)
+        count += 1
+      } else {
+        pending.push({ clause, finding })
+      }
     }
+
+    if (pending.length && aiAvailable) {
+      if (!window.confirm(`已用模板替换 ${count} 条；还有 ${pending.length} 条没有模板，将逐条调用 AI 生成（预计 ${pending.length * 8} 秒），继续吗？`)) {
+        showToast(`已替换 ${count} 条高风险条款`, count ? 'success' : 'info')
+        return
+      }
+      cancelBatch.current = false
+      setBatch({ done: 0, total: pending.length })
+      let aiCount = 0
+      for (let index = 0; index < pending.length; index += 1) {
+        if (cancelBatch.current) break
+        const { clause, finding } = pending[index]
+        try {
+          const data = await reviseClause({
+            text: clause.text,
+            scenario: finding.scenario,
+            advice: finding.advice,
+            category_name: result.category_name,
+          })
+          if (data.revised) {
+            applyEdit(clause.index, data.revised)
+            setAiPlans((previous) => ({ ...previous, [clause.index]: data }))
+            aiCount += 1
+          }
+        } catch (error) {
+          reportError(error, 'revise-batch')
+        }
+        setBatch({ done: index + 1, total: pending.length })
+      }
+      setBatch(null)
+      count += aiCount
+    } else if (pending.length) {
+      showToast(`已替换 ${count} 条；另有 ${pending.length} 条需要 AI 或手动改写`, count ? 'success' : 'info')
+      return
+    }
+
     showToast(count ? `已替换 ${count} 条高风险条款` : '这些条款暂无可自动替换的建议', count ? 'success' : 'info')
+  }
+
+  const downloadPdf = async () => {
+    if (!draft.trim()) return
+    setExporting(true)
+    try {
+      const title = contractTitle(draft, result?.category_name ?? '合同')
+      const blob = await exportContractPdf(draft, title)
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `${title.replace(/[\\/:*?"<>|]/g, '_')}.pdf`
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 2000)
+      showToast('已下载正式合同 PDF', 'success')
+    } catch (error) {
+      reportError(error, 'export-pdf')
+      showToast('服务端 PDF 不可用，已切换为浏览器打印', 'info')
+      exportFormal(false)
+    } finally {
+      setExporting(false)
+    }
   }
 
   const exportFormal = (includeNotes: boolean) => {
@@ -209,20 +285,31 @@ export function RevisionPanel({ onRerun }: { onRerun: () => void }) {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {batch && (
+            <span className="inline-flex items-center gap-2 rounded-full border border-accent/40 bg-accent/10 px-3 py-1 text-[11px] text-slate-200">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+              AI 改写 {batch.done}/{batch.total}
+              <button type="button" className="underline underline-offset-2" onClick={() => { cancelBatch.current = true }}>停止</button>
+            </span>
+          )}
           <button type="button" className="btn-ghost min-h-10 text-xs" onClick={() => {
             resetDraft()
             showToast('已恢复到审查时的原文', 'info')
           }} disabled={!changedCount}>
             <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" /> 重置修改
           </button>
-          <button type="button" className="btn-ghost min-h-10 text-xs" onClick={replaceAllHigh} disabled={!riskCount}>
+          <button type="button" className="btn-ghost min-h-10 text-xs" onClick={undoEdit} disabled={!history.length}>
+            <Undo2 className="h-3.5 w-3.5" aria-hidden="true" /> 撤销上一步
+          </button>
+          <button type="button" className="btn-ghost min-h-10 text-xs" onClick={() => void replaceAllHigh()} disabled={!riskCount || Boolean(batch)}>
             <Sparkles className="h-3.5 w-3.5 text-[#e6cfa1]" aria-hidden="true" /> 一键替换高风险
           </button>
           <button type="button" className="btn-ghost min-h-10 text-xs" onClick={onRerun}>
             <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" /> 用修订稿重新审查
           </button>
-          <button type="button" className="btn-primary min-h-10 text-xs" onClick={() => exportFormal(false)}>
-            <FileSignature className="h-3.5 w-3.5" aria-hidden="true" /> 导出正式合同
+          <button type="button" className="btn-primary min-h-10 text-xs" onClick={() => void downloadPdf()} disabled={exporting}>
+            {exporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <FileSignature className="h-3.5 w-3.5" aria-hidden="true" />}
+            {exporting ? '生成 PDF…' : '下载正式合同 PDF'}
           </button>
           <button type="button" className="btn-ghost min-h-10 text-xs" onClick={() => exportFormal(true)}>
             <Printer className="h-3.5 w-3.5" aria-hidden="true" /> 含修订说明
@@ -279,6 +366,7 @@ export function RevisionPanel({ onRerun }: { onRerun: () => void }) {
               {activeFinding && (
                 <div className="revision-plan">
                   <p className="revision-plan-label">修改方案</p>
+                  {focusQuote && <p className="revision-quote">来自纸面批注的选区：{focusQuote}</p>}
                   {effectiveAfter ? (
                     <div className="revision-compare">
                       <div className="revision-side revision-side-before">
