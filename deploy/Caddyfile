@@ -1,0 +1,18 @@
+# 可选：在有域名的服务器上用 Caddy 自动申请 HTTPS
+# 安装：https://caddyserver.com/docs/install
+# 把 example.com 换成你的域名（国内服务器需先完成 ICP 备案）
+#
+# 运行：caddy run --config deploy/Caddyfile
+# 或作为服务：cp deploy/Caddyfile /etc/caddy/Caddyfile && systemctl reload caddy
+
+example.com {
+    encode zstd gzip
+    reverse_proxy 127.0.0.1:8000 {
+        # SSE 需要关闭缓冲
+        flush_interval -1
+    }
+    header {
+        X-Content-Type-Options nosniff
+        Referrer-Policy strict-origin-when-cross-origin
+    }
+}

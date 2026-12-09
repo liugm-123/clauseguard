@@ -366,6 +366,8 @@ clauseguard/
 
 ## 十二、在线部署
 
+> 完整方案对比（临时隧道 / CloudBase / 轻量服务器 / Render）见 [`docs/部署方案.md`](docs/部署方案.md)。国内长期使用推荐「轻量服务器 + `docker compose up -d --build`」，仓库已带 [`docker-compose.yml`](docker-compose.yml) 与可选 [`deploy/Caddyfile`](deploy/Caddyfile)。
+
 > GitHub Pages 只能托管静态文件，跑不了 `server/app.py` 的 `/api` 接口；因此用 **GitHub 存代码 + Render 跑容器**：仓库根目录的 `render.yaml` 已声明好服务，`Dockerfile` 两阶段构建（node 构建前端 → python 托管前端与 API）。
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/liugm-123/clauseguard)
