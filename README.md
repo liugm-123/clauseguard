@@ -358,7 +358,7 @@ clauseguard/
 ## 十一、文档与演示
 
 - 技术文档（PDF，**30 页**，国赛 v3.0）：[`docs/技术文档.pdf`](docs/技术文档.pdf)　｜　源文件：[`docs/技术文档.html`](docs/技术文档.html)
-- 作品介绍文档（PDF，16 页，国赛 v3.0）：[`docs/作品介绍文档.pdf`](docs/作品介绍文档.pdf)　｜　源文件：[`docs/作品介绍文档.html`](docs/作品介绍文档.html)
+- 作品介绍文档（PDF，17 页，国赛 v3.0；在线查看：<https://clauseguard-369206-11-1526032380.sh.run.tcloudbase.com/materials/intro.html>）：[`docs/作品介绍文档.pdf`](docs/作品介绍文档.pdf)　｜　源文件：[`docs/作品介绍文档.html`](docs/作品介绍文档.html)
 - 国赛提交材料说明与检查清单：[`docs/国赛提交材料说明.md`](docs/国赛提交材料说明.md)
 - 演示视频（MP4，5~8 分钟，1080p）：待按 [`docs/演示视频脚本.md`](docs/演示视频脚本.md) 录制
 - 国赛材料打包副本：[`比赛材料/`](比赛材料/)（含两份 PDF、提交说明、视频脚本与 zip）
