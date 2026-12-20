@@ -54,6 +54,56 @@ function decodeText(buffer: ArrayBuffer): string {
   return content
 }
 
+/** PDF 页脚页码行：第 1 页 / 共 4 页、1/4、Page 1 of 4、- 1 - 等。 */
+const PAGE_NUMBER_LINE = /^(?:第\s*\d+\s*页(?:\s*[\/／、,，]?\s*(?:共\s*)?\d+\s*页)?|\d+\s*[\/／]\s*\d+|(?:page|p\.?)\s*\d+(?:\s*(?:of|[\/／])\s*\d+)?|[-–—]\s*\d+\s*[-–—])$/i
+
+function lineKey(line: string): string {
+  return line.replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim()
+}
+
+/**
+ * 清理从 PDF 逐页提取的文本：删掉每页的页码行，以及多页重复出现的页眉 / 页脚
+ * （如「房屋租赁合同 合同编号：GLXF-2026-0825」）。这些内容来自原 PDF 的版式，
+ * 不属于合同正文；如果不清理，修改后导出的正式合同会残留旧的页码与页眉。
+ */
+export function cleanPdfPages(pages: string[][]): string[] {
+  const cleaned = pages.map((lines) => lines
+    .map((line) => line.replace(/\u00a0/g, ' ').trim())
+    .filter((line) => line && !PAGE_NUMBER_LINE.test(line)))
+  if (cleaned.length < 2) return cleaned.flat()
+
+  const counts = new Map<string, number>()
+  for (const lines of cleaned) {
+    const distinct = new Set(lines.map(lineKey).filter((key) => key && key.length <= 80))
+    for (const key of distinct) counts.set(key, (counts.get(key) ?? 0) + 1)
+  }
+  const threshold = Math.max(2, Math.ceil(cleaned.length / 2))
+  return cleaned.flatMap((lines) => lines.filter((line) => {
+    const key = lineKey(line)
+    return !(key && key.length <= 80 && (counts.get(key) ?? 0) >= threshold)
+  }))
+}
+
+/**
+ * 导出前的兜底清理：适用于 PDF 导入后遗留的旧会话文本，或用户从 PDF 复制粘贴的内容。
+ * 只删页码行与重复出现的、带页眉 / 页脚特征的短行，不改动条款正文。
+ */
+export function sanitizeContractText(text: string): string {
+  const lines = text.replace(/\r\n?/g, '\n').split('\n')
+  const counts = new Map<string, number>()
+  for (const raw of lines) {
+    const key = lineKey(raw)
+    if (key) counts.set(key, (counts.get(key) ?? 0) + 1)
+  }
+  return lines.filter((raw) => {
+    const key = lineKey(raw)
+    if (!key) return true
+    if (PAGE_NUMBER_LINE.test(key)) return false
+    if ((counts.get(key) ?? 0) >= 2 && key.length <= 80 && /合同编号|合同名称|第\s*\d+\s*页|共\s*\d+\s*页|page\s*\d+|clauseguard|仅供核对/i.test(key)) return false
+    return true
+  }).join('\n')
+}
+
 async function extractPdf(file: File): Promise<string> {
   const pdfjs = await import('pdfjs-dist')
   const workerUrl = (await import('pdfjs-dist/build/pdf.worker.min.mjs?url')).default
@@ -61,11 +111,12 @@ async function extractPdf(file: File): Promise<string> {
 
   const task = pdfjs.getDocument({ data: new Uint8Array(await readArrayBuffer(file)), isEvalSupported: false })
   const doc = await task.promise
-  const pages: string[] = []
+  const pages: string[][] = []
   try {
     for (let index = 1; index <= doc.numPages; index += 1) {
       const page = await doc.getPage(index)
       const content = await page.getTextContent()
+      const lines: string[] = []
       let line = ''
       let previous = ''
       for (const item of content.items) {
@@ -77,18 +128,19 @@ async function extractPdf(file: File): Promise<string> {
           previous = text[text.length - 1] ?? ''
         }
         if (item.hasEOL) {
-          pages.push(line.trimEnd())
+          lines.push(line.trimEnd())
           line = ''
           previous = ''
         }
       }
-      if (line.trim()) pages.push(line.trimEnd())
+      if (line.trim()) lines.push(line.trimEnd())
+      pages.push(lines)
       page.cleanup()
     }
   } finally {
     await doc.destroy().catch(() => undefined)
   }
-  return pages.join('\n')
+  return cleanPdfPages(pages).join('\n')
 }
 
 async function extractDocx(file: File): Promise<string> {

@@ -354,11 +354,12 @@ export function ContractPaper({ text, result, onRevise }: { text: string; result
         </div>
       </div>
 
-      <div ref={measureRef} className="paper-measure" style={{ width: PAGE_WIDTH - PAD_X * 2 }} aria-hidden="true">
+      <div ref={measureRef} className="paper-measure paper-page-body" style={{ width: PAGE_WIDTH - PAD_X * 2 }} aria-hidden="true">
         {blocks.map((block) => (
           <div key={block.key} className={clsx('paper-block', block.risk && `paper-risk-${block.risk}`)} data-measure-block>
             {(block.title && !block.isPreamble) && <h3 className="paper-block-title">{block.title}</h3>}
-            <p className="paper-block-text">{bodyOf(block)}</p>
+            {/* 必须与屏幕上的渲染完全一致（含高亮引文的 mark），否则测量高度偏差会让分页溢出、批注错位 */}
+            <p className="paper-block-text">{withEvidence(bodyText(block), block.finding?.evidence_quote)}</p>
           </div>
         ))}
       </div>

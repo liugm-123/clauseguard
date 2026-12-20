@@ -267,7 +267,7 @@
   <li><strong>数据边界：</strong>演示口令门禁为前端门禁；最近 5 份合同、修订历史与红笔批注只保存在用户浏览器 <code>localStorage</code>，退出登录即清空；错误上报只含消息与位置，不含合同正文。</li>
   <li><strong>合规：</strong>AI 生成内容常驻免责声明；日志对手机号、证件号、银行卡号做脱敏；API Key 仅通过环境变量注入，不进入前端与仓库。</li>
 </ul>
-<div class="note"><b>国赛版本（v3.0）主要更新：</b>新增纸质批注与合同修订两步，形成「审查 → 批注 → 改写 → 导出」闭环；AI 改写增加条款编号 / 金额 / 占位符 / 长度四类输出校验与一次自动重试，支持「换一版」；新增 15 类修订模板、批量改写、撤销 / 重做持久化、最近 5 份合同、服务端中文 PDF（水印、页码、修订说明）；前端懒加载将主包压到 95.6 KB（gzip 34.2 KB）；测试从 55 例增至 113 例（后端 82 + 前端 31）；已部署至腾讯云 CloudBase 云托管并提供公网在线演示。</div>
+<div class="note"><b>国赛版本（v3.0）主要更新：</b>新增纸质批注与合同修订两步，形成「审查 → 批注 → 改写 → 导出」闭环；AI 改写增加条款编号 / 金额 / 占位符 / 长度四类输出校验与一次自动重试，支持「换一版」；新增 15 类修订模板、批量改写、撤销 / 重做持久化、最近 5 份合同、服务端中文 PDF（水印、页码、修订说明）；前端懒加载将主包压到 95.6 KB（gzip 34.2 KB）；测试从 55 例增至 117 例（后端 83 + 前端 34）；已部署至腾讯云 CloudBase 云托管并提供公网在线演示。</div>
 
 <!-- ==================== 2 需求分析 ==================== -->
 <h1 class="chapter"><em>CHAPTER 02</em>需求分析</h1>
@@ -313,7 +313,7 @@
   <tr><td>可解释性</td><td>任何结论都可追溯到条款原文与法条原文</td><td>证据子串校验 + 相关度展示 + 命中关键词</td></tr>
   <tr><td>安全性</td><td>密钥不入前端与仓库；用户文本不落盘持久化</td><td>环境变量注入 + 无状态服务 + 日志脱敏</td></tr>
   <tr><td>可移植性</td><td>后端以标准库为主（PDF 为可选 reportlab）；模型厂商可替换</td><td>标准库 + 可选依赖；OpenAI 兼容协议</td></tr>
-  <tr><td>可维护性</td><td>前端 TypeScript 严格模式无错；自动化测试覆盖核心链路</td><td><code>tsc --noEmit</code> + 113 个自动化用例（后端 82 + 前端 31）</td></tr>
+  <tr><td>可维护性</td><td>前端 TypeScript 严格模式无错；自动化测试覆盖核心链路</td><td><code>tsc --noEmit</code> + 117 个自动化用例（后端 83 + 前端 34）</td></tr>
 </table>
 
 <h2>2.4 同类方案对比</h2>
@@ -468,7 +468,7 @@
 │   ├── revise.py               <i># AI 改写：校验、重试、缓存</i>
 │   ├── pdf_export.py           <i># 服务端 PDF：中文字体、水印、页码、修订说明</i>
 │   ├── data/                   <i># 法条库 22 条 / 4 份陷阱合同 / 示范文本</i>
-│   └── tests/                  <i># 82 个后端用例 + 评测脚本</i>
+│   └── tests/                  <i># 83 个后端用例 + 评测脚本</i>
 ├── docs/                       <i># 技术文档、作品介绍、架构图、2026 截图</i>
 ├── Dockerfile  docker-compose.yml  render.yaml  .env.example  README.md</pre>
 
@@ -893,16 +893,16 @@ self.sse("done", {"mode": "llm"})</pre>
   <tr><td><code>test_engine.py</code></td><td class="num">21</td><td>条款切分、类型识别、四类样本核心风险命中、法条绑定、事件发射、注入标记、数值校验、协商函</td></tr>
   <tr><td><code>test_api.py</code></td><td class="num">21</td><td>健康检查、示例接口、JSON / SSE 审查、工具、MCP、静态资源、限流、PDF 导出、client_error</td></tr>
   <tr><td><code>test_revise.py</code></td><td class="num">8</td><td>改写校验（缺条款号 / 改金额 / 占位符 / 长度异常）、失败自动重试一次、二次失败抛错、缓存与 nocache</td></tr>
-  <tr><td><code>test_pdf.py</code></td><td class="num">3</td><td>分块标题 / 前置段、无 reportlab 时跳过、正式 PDF 与附修订说明 PDF 生成</td></tr>
-  <tr><td colspan="2"><strong>后端合计</strong></td><td><strong>82 个用例，全部通过（约 1 秒）</strong></td></tr>
+  <tr><td><code>test_pdf.py</code></td><td class="num">4</td><td>分块标题 / 前置段、无 reportlab 时跳过、正式 PDF 与附修订说明 PDF 生成、页码清理</td></tr>
+  <tr><td colspan="2"><strong>后端合计</strong></td><td><strong>83 个用例，全部通过（约 1 秒）</strong></td></tr>
   <tr><td><code>web/src/store/reviewStore.test.ts</code></td><td class="num">10</td><td>撤销 / 重做、最近合同摘要、降级会话、退出清除本机数据、状态快照</td></tr>
   <tr><td><code>web/src/lib/revision.test.ts</code></td><td class="num">10</td><td>15 类模板匹配、只替换风险句、金额保留、吸收「视为违约」结论句、占位符</td></tr>
   <tr><td><code>contractDoc.test.ts</code></td><td class="num">6</td><td>合同分块、超长块拆分、分页、标题识别、短哈希</td></tr>
-  <tr><td><code>importFile.test.ts</code></td><td class="num">5</td><td>文件导入：文本 / Markdown / 类型判定 / 编码 / 大小保护</td></tr>
-  <tr><td colspan="2"><strong>前端合计</strong></td><td><strong>31 个用例，全部通过（约 1.6 秒）</strong></td></tr>
+  <tr><td><code>importFile.test.ts</code></td><td class="num">8</td><td>文件导入：文本 / Markdown / 类型判定 / 编码 / 大小保护、PDF 页码与页眉清理</td></tr>
+  <tr><td colspan="2"><strong>前端合计</strong></td><td><strong>34 个用例，全部通过（约 1.6 秒）</strong></td></tr>
 </table>
 <p>
-  两组合计 <strong>113 个自动化用例</strong>；GitHub Actions 每次 push / PR 都跑后端 unittest、前端 Vitest、类型检查与构建。
+  两组合计 <strong>117 个自动化用例</strong>；GitHub Actions 每次 push / PR 都跑后端 unittest、前端 Vitest、类型检查与构建。
   模型效果评测与公网 E2E 属可选验证，不依赖在 CI 中消耗 API 额度。
 </p>
 
@@ -947,7 +947,7 @@ self.sse("done", {"mode": "llm"})</pre>
   <tr><td>前端产物</td><td>首屏主包 95.6 KB（gzip 34.2 KB）+ React vendor 133.9 KB（gzip 43.1 KB）+ 图标 26.8 KB；纸张 13.1 KB、修订 22.4 KB 懒加载</td></tr>
   <tr><td>按需加载</td><td>PDF 解析（pdfjs-dist 349 KB）只在导入 PDF 时加载；DOCX 解析（mammoth）同理</td></tr>
   <tr><td>后端内存</td><td>约 25 MB（省赛本机实测）</td></tr>
-  <tr><td>自动化测试</td><td>后端 82 用例约 1 秒；前端 31 用例约 1.6 秒；公网冒烟 0 console error</td></tr>
+  <tr><td>自动化测试</td><td>后端 83 用例约 1 秒；前端 34 用例约 1.6 秒；公网冒烟 0 console error</td></tr>
   <tr><td>公网在线</td><td>CloudBase 云托管 · 上海 · 0.25 核 / 0.5 GB · 最小实例 1（无冷启动）· 端口 8000</td></tr>
 </table>
 
@@ -1058,7 +1058,7 @@ self.sse("done", {"mode": "llm"})</pre>
   作品完成了从「录入合同」到「拿到能发出去的修订稿」的完整闭环：四类学生高频合同、条款级风险识别、法条溯源、
   话术与协商函、示范文本对照、违约金计算、拍照与语音输入、Agent 过程可视、双引擎降级；
   国赛版进一步交付纸质红笔批注、模板 + AI 双通道改写、批量改写、撤销 / 重做持久化、最近 5 份合同、服务端正式 PDF（水印 / 页码 / 修订说明）与移动端适配。
-  工程上通过 113 个自动化用例（后端 82 + 前端 31）、GitHub Actions、Docker 与腾讯云 CloudBase 公网部署验证。
+  工程上通过 117 个自动化用例（后端 83 + 前端 34）、GitHub Actions、Docker 与腾讯云 CloudBase 公网部署验证。
 </p>
 
 <h2>8.2 现存不足</h2>

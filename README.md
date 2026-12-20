@@ -5,7 +5,7 @@
 [![CI](https://github.com/liugm-123/clauseguard/actions/workflows/ci.yml/badge.svg)](./.github/workflows/ci.yml)
 [![Frontend](https://img.shields.io/badge/frontend-React%2018%20%2B%20TypeScript%20%2B%20Vite-5b8cff)](./web)
 [![Backend](https://img.shields.io/badge/backend-Python%203.10%2B%20%E9%9B%B6%E4%BE%9D%E8%B5%96-4ecb8f)](./server)
-[![Tests](https://img.shields.io/badge/tests-113%20passed-4ecb8f)](./server/tests)
+[![Tests](https://img.shields.io/badge/tests-117%20passed-4ecb8f)](./server/tests)
 [![Online](https://img.shields.io/badge/online-ClauseGuard%20%C2%B7%20CloudBase-2b5cff)](https://clauseguard-369206-11-1526032380.sh.run.tcloudbase.com/)
 [![License](https://img.shields.io/badge/license-MIT-informational)](./LICENSE)
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/liugm-123/clauseguard)
@@ -331,7 +331,7 @@ clauseguard/
 │   ├── tools.py                # 工具注册表（Agent 与 MCP 共用）
 │   ├── mcp_server.py           # MCP Server（stdio / JSON-RPC 2.0）
 │   ├── data/                   # 法条库、示例合同、示范文本
-│   └── tests/                  # 82 个后端用例 + 评测脚本（另有 31 个前端 Vitest 用例）
+│   └── tests/                  # 83 个后端用例 + 评测脚本（另有 34 个前端 Vitest 用例）
 ├── docs/                       # 技术文档（PDF/HTML）、答辩材料、截图、部署说明
 ├── scripts/                    # 一键推送 GitHub 等运维脚本
 ├── Dockerfile                  # 两阶段构建：node 构建前端 → python 托管

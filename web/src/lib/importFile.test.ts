@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ImportError, MAX_IMPORT_BYTES, extractDocumentText, importKind } from './importFile'
+import { ImportError, MAX_IMPORT_BYTES, cleanPdfPages, extractDocumentText, importKind, sanitizeContractText } from './importFile'
 
 function fileOf(name: string, content: string): File {
   return new File([content], name)
@@ -33,5 +33,48 @@ describe('extractDocumentText', () => {
     const big = new File(['x'], 'big.txt')
     Object.defineProperty(big, 'size', { value: MAX_IMPORT_BYTES + 1 })
     await expect(extractDocumentText(big)).rejects.toThrow(/10 MiB/)
+  })
+})
+
+describe('PDF 页码与重复页眉清理', () => {
+  it('cleanPdfPages 删除页码行与跨页重复出现的页眉/页脚', () => {
+    const pages = [
+      ['房屋租赁合同', '第一条 租金', '第 1 页 / 共 4 页', '房屋租赁合同 合同编号：GLXF-2026-0825'],
+      ['第二条 押金', '2.1 押金 4000 元。', '第 2 页 / 共 4 页', '房屋租赁合同 合同编号：GLXF-2026-0825'],
+      ['第三条 其他', '第 3 页 / 共 4 页', '房屋租赁合同 合同编号：GLXF-2026-0825'],
+      ['第四条 附则', '- 4 -', '房屋租赁合同 合同编号：GLXF-2026-0825'],
+    ]
+    const lines = cleanPdfPages(pages)
+    expect(lines.some((line) => /第 \d+ 页|共 \d+ 页/.test(line))).toBe(false)
+    expect(lines.some((line) => line.includes('合同编号'))).toBe(false)
+    expect(lines).toContain('第一条 租金')
+    expect(lines).toContain('第四条 附则')
+  })
+
+  it('单页里只出现一次的合同编号会被保留', () => {
+    const lines = cleanPdfPages([['合同编号：GLXF-2026-0825', '第一条 租金', '第 1 页 / 共 2 页', '第二条 押金', '第 2 页 / 共 2 页']])
+    expect(lines).toContain('合同编号：GLXF-2026-0825')
+    expect(lines.some((line) => line.includes('第 1 页'))).toBe(false)
+    expect(lines.some((line) => line.includes('第 2 页'))).toBe(false)
+  })
+
+  it('sanitizeContractText 兜底清理旧稿残留的页码与重复页眉，不改动正文', () => {
+    const dirty = [
+      '第一条 租金',
+      '每月租金 2000 元。',
+      '房屋租赁合同 合同编号：GLXF-2026-0825',
+      '第 1 页 / 共 4 页',
+      '第二条 押金',
+      '押金 4000 元。',
+      '房屋租赁合同 合同编号：GLXF-2026-0825',
+      '第 2 页 / 共 4 页',
+    ].join('\n')
+    const clean = sanitizeContractText(dirty)
+    expect(clean).not.toMatch(/第 \d+ 页/)
+    expect(clean).not.toContain('房屋租赁合同 合同编号：GLXF-2026-0825')
+    expect(clean).toContain('第一条 租金')
+    expect(clean).toContain('每月租金 2000 元。')
+    expect(clean).toContain('第二条 押金')
+    expect(clean).toContain('押金 4000 元。')
   })
 })

@@ -5,6 +5,7 @@ import { reviseClause, exportContractPdf, type ReviseResult, type RevisionNote }
 import { reportError } from '@/lib/telemetry'
 import { printHtml } from '@/lib/print'
 import { buildBlocks, contractTitle } from '@/lib/contractDoc'
+import { sanitizeContractText } from '@/lib/importFile'
 import { planRevision, suggestRevision } from '@/lib/revision'
 import type { RiskLevel } from '@/lib/types'
 import { useReviewStore } from '@/store/reviewStore'
@@ -225,7 +226,9 @@ export function RevisionPanel({ onRerun }: { onRerun: () => void }) {
     if (!draft.trim()) return
     setExporting(true)
     try {
-      const title = contractTitle(draft, result?.category_name ?? '合同')
+      // 清掉旧会话 / 从 PDF 复制文本里可能残留的原 PDF 页码与页眉，避免进入正式合同
+      const cleanDraft = sanitizeContractText(draft)
+      const title = contractTitle(cleanDraft, result?.category_name ?? '合同')
       const notes: RevisionNote[] = includeNotes
         ? clauses
           .filter((clause) => edits[clause.index] && edits[clause.index] !== clause.text)
@@ -235,7 +238,7 @@ export function RevisionPanel({ onRerun }: { onRerun: () => void }) {
             after: edits[clause.index] ?? '',
           }))
         : []
-      const blob = await exportContractPdf(draft, title, notes)
+      const blob = await exportContractPdf(cleanDraft, title, notes)
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
@@ -255,8 +258,9 @@ export function RevisionPanel({ onRerun }: { onRerun: () => void }) {
   }
 
   const exportFormal = (includeNotes: boolean) => {
-    const blocks = buildBlocks(draft, null)
-    const title = contractTitle(draft, result?.category_name ?? '合同')
+    const cleanDraft = sanitizeContractText(draft)
+    const blocks = buildBlocks(cleanDraft, null)
+    const title = contractTitle(cleanDraft, result?.category_name ?? '合同')
     const bodyHtml = blocks.map((block) => {
       const bodyText = block.title && block.text.startsWith(block.title)
         ? block.text.slice(block.title.length).trimStart()

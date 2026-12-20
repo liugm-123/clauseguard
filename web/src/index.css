@@ -719,7 +719,7 @@ body {
   position: relative;
   box-sizing: border-box;
   width: 794px;
-  min-height: 1123px;
+  height: 1123px;
   margin-bottom: 24px;
   padding: 62px 66px 58px;
   background: #fffdf8;
@@ -903,6 +903,10 @@ body {
   width: 662px;
   visibility: hidden;
   pointer-events: none;
+  /* 与纸面正文同样的字体度量；缺少 font-family 会让测量高度偏矮、分页溢出 */
+  font-family: 'Source Han Serif SC', 'Songti SC', 'STSong', SimSun, serif;
+  font-size: 15.5px;
+  line-height: 2.05;
 }
 
 /* -------------------------------------------------------------------------- */

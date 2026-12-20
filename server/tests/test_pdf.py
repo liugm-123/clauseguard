@@ -28,6 +28,15 @@ class PdfExportTest(unittest.TestCase):
         self.assertTrue(data.startswith(b"%PDF"))
         self.assertGreater(len(data), 1500)
 
+    def test_strip_page_numbers(self):
+        dirty = "合同\n第一条 租金\n每月 2000 元。\n第 1 页 / 共 2 页\n第二条 押金\n押金 4000 元。\n- 2 -\nPage 2 of 2"
+        cleaned = pdf_export.strip_page_numbers(dirty)
+        self.assertNotIn("第 1 页", cleaned)
+        self.assertNotIn("- 2 -", cleaned)
+        self.assertNotIn("Page 2 of 2", cleaned)
+        self.assertIn("第一条 租金", cleaned)
+        self.assertIn("每月 2000 元。", cleaned)
+
     def test_build_pdf_with_notes(self):
         if not pdf_export.available():
             self.skipTest("未安装 reportlab")

@@ -107,7 +107,7 @@
 <div class="okbox">
   <b>国赛版（v3.0，2026-12）更新一览：</b>在省赛版基础上完成四步工作流（新增纸质批注、合同修订两步）；合同修订支持 <b>15 类模板 + AI 兜底</b>、无模板一键替换、批量改写、撤销 / 重做持久化；
   AI 改写加入条款编号 / 金额 / 占位符 / 长度四类校验与一次自动重试、「换一版」；正式合同由服务端生成中文 PDF（字体、水印、页码、签署位、可选修订说明）；
-  新增最近 5 份合同、移动端适配与服务端错误上报；自动化用例由 55 增至 <b>113</b>（后端 82 + 前端 31）；已部署至腾讯云 CloudBase 云托管并完成公网端到端验证。
+  新增最近 5 份合同、移动端适配与服务端错误上报；自动化用例由 55 增至 <b>117</b>（后端 83 + 前端 34）；已部署至腾讯云 CloudBase 云托管并完成公网端到端验证。
 </div>
 
 <!-- ================= 一、项目详情与使用方式 ================= -->
@@ -240,8 +240,8 @@
 <div class="feature">
   <div class="no">07</div>
   <div>
-    <h3>可复现工程：标准库后端 + 113 个用例 + 公网在线演示</h3>
-    <p>后端以 Python 标准库为主（HTTP、SSE、BM25、MCP 全部手写，PDF 为可选 reportlab），<code>python server/app.py</code> 即可运行；配套 <b>113 个自动化用例</b>（后端 82 + 前端 31）、Dockerfile、GitHub Actions、一键启动/自检脚本，并已部署到腾讯云 CloudBase 云托管（上海，0.25 核 / 0.5 GB），评审可直接打开在线地址体验。</p>
+    <h3>可复现工程：标准库后端 + 117 个用例 + 公网在线演示</h3>
+    <p>后端以 Python 标准库为主（HTTP、SSE、BM25、MCP 全部手写，PDF 为可选 reportlab），<code>python server/app.py</code> 即可运行；配套 <b>117 个自动化用例</b>（后端 83 + 前端 34）、Dockerfile、GitHub Actions、一键启动/自检脚本，并已部署到腾讯云 CloudBase 云托管（上海，0.25 核 / 0.5 GB），评审可直接打开在线地址体验。</p>
   </div>
 </div>
 
@@ -283,14 +283,14 @@
 <h2>3.1 测试分层</h2>
 <table>
   <tr><th style="width:26mm">层次</th><th>测什么</th><th class="num" style="width:18mm">数量</th><th style="width:38mm">是否消耗 API 额度</th></tr>
-  <tr><td>后端单元 / 接口测试</td><td>检索、护栏、工具、条款切分、数值核算、JSON / SSE / MCP、PDF、改写校验与重试、缓存、限流（<code>server/tests/</code>，unittest）</td><td class="num">82</td><td>否（强制规则模式；模型调用 mock 上游）</td></tr>
-  <tr><td>前端单元测试</td><td>修订计划（模板 / 金额 / 结论句吸收）、合同分页、文件导入、撤销重做与降级会话（Vitest）</td><td class="num">31</td><td>否</td></tr>
+  <tr><td>后端单元 / 接口测试</td><td>检索、护栏、工具、条款切分、数值核算、JSON / SSE / MCP、PDF、改写校验与重试、缓存、限流（<code>server/tests/</code>，unittest）</td><td class="num">83</td><td>否（强制规则模式；模型调用 mock 上游）</td></tr>
+  <tr><td>前端单元测试</td><td>修订计划（模板 / 金额 / 结论句吸收）、合同分页、文件导入、撤销重做与降级会话（Vitest）</td><td class="num">34</td><td>否</td></tr>
   <tr><td>类型与构建门禁</td><td><code>tsc --noEmit</code> + <code>vite build</code>，GitHub Actions 每次 push / PR 执行</td><td class="num">2 道</td><td>否</td></tr>
   <tr><td>模型效果评测</td><td>内置合同的检出率、法条合规率、耗时（<code>tests/bench.py</code>，另行执行）</td><td class="num">4 组</td><td>是（另跑）</td></tr>
   <tr><td>公网端到端冒烟</td><td>无头浏览器从在线地址完成：登录 → 示例审查 → 纸质批注 → 一键替换 → 下载 PDF（2026-12-20 实测通过）</td><td class="num">1 套</td><td>否（规则模式）</td></tr>
 </table>
-<p>后端 82 例分布：<code>test_api</code> 21、<code>test_engine</code> 21、<code>test_guards</code> 13、<code>test_tools</code> 9、<code>test_revise</code> 8、<code>test_retrieval</code> 7、<code>test_pdf</code> 3；前端 31 例分布：<code>reviewStore</code> 10、<code>revision</code> 10、<code>contractDoc</code> 6、<code>importFile</code> 5。</p>
-<p>合计 <b>113 个自动化用例全部通过</b>（后端约 1 秒、前端约 1.6 秒），默认在无网络、无 Key 的环境下运行，可直接进 CI。</p>
+<p>后端 83 例分布：<code>test_api</code> 21、<code>test_engine</code> 21、<code>test_guards</code> 13、<code>test_tools</code> 9、<code>test_revise</code> 8、<code>test_retrieval</code> 7、<code>test_pdf</code> 4；前端 34 例分布：<code>reviewStore</code> 10、<code>revision</code> 10、<code>contractDoc</code> 6、<code>importFile</code> 8。</p>
+<p>合计 <b>117 个自动化用例全部通过</b>（后端约 1 秒、前端约 1.6 秒），默认在无网络、无 Key 的环境下运行，可直接进 CI。</p>
 
 <h2>3.2 针对 AI 特性的五类专项测试</h2>
 <table>
@@ -352,7 +352,7 @@
 </table>
 
 <div class="okbox">
-  <b>结论：</b>AI 能力在「准（关键陷阱全命中）、稳（失败必降级、改写可校验）、省（几分钱一份）、可复现（113 个自动化用例 + 评测脚本 + CI + 在线演示）」四个维度上都有量化依据，而不是停留在演示效果。
+  <b>结论：</b>AI 能力在「准（关键陷阱全命中）、稳（失败必降级、改写可校验）、省（几分钱一份）、可复现（117 个自动化用例 + 评测脚本 + CI + 在线演示）」四个维度上都有量化依据，而不是停留在演示效果。
 </div>
 
 <!-- ================= 四、关键技术 ================= -->
@@ -372,7 +372,7 @@
   <tr><td>多模态</td><td>智谱 GLM-4V</td><td>纸质合同照片逐字转录</td></tr>
   <tr><td>Agent 协议</td><td>MCP（JSON-RPC 2.0 / stdio + HTTP 镜像）</td><td>把审查工具以标准协议暴露给任意 MCP 客户端；开发期亦用 CloudBase 官方 MCP 管理云托管</td></tr>
   <tr><td>改写与导出</td><td>模板引擎（15 类）+ DeepSeek 改写（四类校验 / 重试 / 缓存）+ reportlab PDF</td><td>条款级修订、批量改写、撤销重做、正式 PDF（字体 / 水印 / 页码 / 修订说明）</td></tr>
-  <tr><td>工程化</td><td>Docker 多阶段构建、GitHub Actions、unittest + Vitest、CloudBase 云托管</td><td>113 个自动化用例、一键部署与公网在线演示</td></tr>
+  <tr><td>工程化</td><td>Docker 多阶段构建、GitHub Actions、unittest + Vitest、CloudBase 云托管</td><td>117 个自动化用例、一键部署与公网在线演示</td></tr>
 </table>
 
 <h2>4.2 三段式 AI 架构</h2>
@@ -536,7 +536,7 @@ if notes: story += [PageBreak(), "附：主要修订说明", ...]
 <p>
   需要说明的是，现行国赛版（v3.0）是在本团队同一作品的省赛版（v2.0）基础上持续迭代而来，属于同一作品的版本更新而非另一个项目。
   省赛结束后，我们根据评审反馈与自测结果，在同一代码仓库内新增并验证了：纸质批注、合同修订（15 类模板 + AI 兜底）、AI 改写输出护栏（编号 / 金额 / 占位符 / 长度校验与重试）、批量改写、
-  撤销 / 重做持久化、服务端中文 PDF（水印 / 页码 / 修订说明）、最近 5 份合同、移动端适配、错误上报以及腾讯云 CloudBase 公网部署；同步更新了文档、截图与自动化测试（55 → 113 例）。
+  撤销 / 重做持久化、服务端中文 PDF（水印 / 页码 / 修订说明）、最近 5 份合同、移动端适配、错误上报以及腾讯云 CloudBase 公网部署；同步更新了文档、截图与自动化测试（55 → 117 例）。
 </p>
 <p>
   国赛版新增代码与文档由团队完成，过程中使用通用 AI 编程助手提供代码建议与文字校对，所有产出均经团队成员运行测试、核对并修订后提交。

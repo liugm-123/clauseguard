@@ -23,6 +23,23 @@ FONT_CANDIDATES = [
 
 CLAUSE_LINE = re.compile(r"^\s*第[一二三四五六七八九十百零〇\d]+条")
 
+# 原 PDF 的页脚页码不应进入修订后的正式合同（含全角/半角、英文写法）
+PAGE_NUMBER_LINE = re.compile(
+    r"^\s*(?:"
+    r"第\s*\d+\s*页(?:\s*(?:[/／、,，]?\s*)?(?:共\s*)?\d+\s*页)?"
+    r"|\d+\s*[/／]\s*\d+"
+    r"|(?:page|p\.?)\s*\d+(?:\s*(?:of|[/／])\s*\d+)?"
+    r"|[-–—]\s*\d+\s*[-–—]"
+    r")\s*$",
+    re.IGNORECASE,
+)
+
+
+def strip_page_numbers(text: str) -> str:
+    """移除 PDF 导入文本中残留的页码行（第 1 页 / 共 4 页、1/4、Page 1 of 4 等）。"""
+    return "\n".join(line for line in (text or "").replace("\r\n", "\n").replace("\r", "\n").split("\n")
+                     if not PAGE_NUMBER_LINE.match(line))
+
 _font_ready: str | None = None
 
 
@@ -92,6 +109,7 @@ def build_pdf(text: str, title: str | None = None, notes: list[dict] | None = No
     from reportlab.pdfgen import canvas as pdfcanvas
     from reportlab.platypus import KeepTogether, PageBreak, Paragraph, SimpleDocTemplate, Spacer
 
+    text = strip_page_numbers(text)
     font = _register_font()
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(
