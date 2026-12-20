@@ -358,7 +358,9 @@ clauseguard/
 
 - 技术文档（PDF，≤30 页）：[`docs/技术文档.pdf`](docs/技术文档.pdf)
 - 演示视频（MP4，5~8 分钟，1080p）：见赛事提交材料
-- 在线演示：见下方「十二、在线部署」，部署完成后把地址填在此处
+- 在线演示（CloudBase 云托管 · 上海）：<https://clauseguard-369206-11-1526032380.sh.run.tcloudbase.com>
+  - 当前为**默认域名**（规则审查模式，未配置模型 Key）；腾讯云文档将该类域名定位为开发测试入口，可能出现访问提示页或频率限制，正式提交建议绑定已备案的自定义域名。
+  - 环境 `clauseguard-d3gmyjs3r40de63d4`（个人版，到期 2027-01-20）；接入与重新部署见 [`docs/CloudBase接入.md`](docs/CloudBase接入.md)
 - 演示账号：`judge@clauseguard.cn`　密码：`contract2026`（登录页同样会显示，评委只需输入密码）
 - 部署步骤：[`docs/部署上线.md`](docs/部署上线.md)
 
