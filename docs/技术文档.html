@@ -9,9 +9,9 @@
   html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body {
     margin: 0; font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
-    font-size: 10.2pt; line-height: 1.72; color: #1b2437;
+    font-size: 10.0pt; line-height: 1.64; color: #1b2437;
   }
-  p { margin: 0 0 7pt; text-align: justify; }
+  p { margin: 0 0 6pt; text-align: justify; }
   strong { color: #0f1a33; }
   code { font-family: Consolas, "Courier New", monospace; background: #eef2f9; padding: 0.5pt 3pt; border-radius: 3px; font-size: 9pt; }
 
@@ -36,7 +36,7 @@
     break-before: page; color: #0f1a33; letter-spacing: 0.5pt;
   }
   h1.chapter em { font-style: normal; color: #2b5cff; font-size: 12pt; margin-right: 8pt; letter-spacing: 1pt; }
-  h2 { font-size: 13pt; margin: 14pt 0 6pt; color: #16234a; padding-left: 7pt; border-left: 3.5pt solid #2b5cff; }
+  h2 { font-size: 12.5pt; margin: 11pt 0 5pt; color: #16234a; padding-left: 7pt; border-left: 3.5pt solid #2b5cff; }
   h3 { font-size: 11pt; margin: 10pt 0 4pt; color: #22315c; }
   h4 { font-size: 10.2pt; margin: 8pt 0 3pt; color: #2b5cff; }
   ul, ol { margin: 0 0 7pt; padding-left: 18pt; }
@@ -59,7 +59,7 @@
   .fig-row { display: flex; gap: 8pt; break-inside: avoid; }
   .fig-row figure { flex: 1; margin: 6pt 0; }
 
-  table { width: 100%; border-collapse: collapse; margin: 6pt 0 10pt; font-size: 9pt; }
+  table { width: 100%; border-collapse: collapse; margin: 5pt 0 8pt; font-size: 8.8pt; }
   tr { break-inside: avoid; }
   th, td { border: 0.75pt solid #d7dfef; padding: 4pt 6pt; vertical-align: top; text-align: left; }
   th { background: #f1f5fd; color: #16234a; font-weight: 600; }
@@ -98,7 +98,7 @@
 <!-- ==================== 封面 ==================== -->
 <section class="cover">
   <div class="cover-top">
-    <span class="badge">2026 第九届传智杯 · AI WEB 网页开发挑战赛</span>
+    <span class="badge">2026 第九届传智杯 · AI WEB 网页开发挑战赛（国赛）</span>
     <h1>契约哨兵<br /><span>ClauseGuard</span></h1>
     <div class="rule"></div>
     <p class="sub">签约前先过一遍的 AI 合同审查</p>
@@ -114,8 +114,9 @@
       <tr><td>参赛组别</td><td>本科组</td></tr>
       <tr><td>参赛学校</td><td>广西师范大学</td></tr>
       <tr><td>团队成员</td><td>刘建宇（队长，架构设计 / 后端流水线 / AI 能力集成）<br />欧宗成（前端工程 / 交互与视觉）</td></tr>
-      <tr><td>技术形态</td><td>React 18 + TypeScript + Vite / Python 3.10+ 零依赖服务 / DeepSeek + GLM-4V</td></tr>
-      <tr><td>文档版本</td><td>v2.0　2026 年 11 月</td></tr>
+      <tr><td>技术形态</td><td>React 18 + TypeScript + Vite + Tailwind + Zustand / Python 3.10+（标准库 + 可选 reportlab）/ DeepSeek + GLM-4V / 腾讯云 CloudBase 云托管</td></tr>
+      <tr><td>文档版本</td><td>v3.0（国赛）　2026 年 12 月</td></tr>
+      <tr><td>在线演示</td><td>https://clauseguard-369206-11-1526032380.sh.run.tcloudbase.com/　（评审密码 contract2026）</td></tr>
     </table>
   </div>
 
@@ -164,6 +165,7 @@
         <li>4.6 多模态：纸质合同转录与「防美化」</li>
         <li>4.7 AI 安全与可控性</li>
         <li>4.8 优化策略与成本控制</li>
+        <li>4.9 AI 改写护栏：生成侧的可校验闭环</li>
       </ol>
     </li>
     <li>核心功能实现
@@ -175,6 +177,9 @@
         <li>5.5 示范文本对照与违约金计算器</li>
         <li>5.6 拍照审查链路</li>
         <li>5.7 MCP 工具集成</li>
+        <li>5.8 纸面审阅与红笔批注</li>
+        <li>5.9 合同修订：模板 + AI 双通道</li>
+        <li>5.10 服务端 PDF、多合同与前端工程化</li>
       </ol>
     </li>
     <li>测试与部署
@@ -257,10 +262,12 @@
 
 <h2>1.4 作品形态与边界</h2>
 <ul>
-  <li><strong>形态：</strong>Web 应用（桌面端三栏工作台 + 移动端单栏切换），前端 React 18 + TypeScript，后端 Python 标准库零依赖。</li>
-  <li><strong>不做：</strong>不做法律意见、不做合同代写、不承诺胜诉、不存储用户合同原文（无账号体系，请求即用即弃）。</li>
+  <li><strong>形态：</strong>Web 应用（四步工作流：录入合同 → 风险报告 → 纸质批注 → 合同修订；桌面端三栏联动 + 移动端适配），前端 React 18 + TypeScript，后端 Python 标准库；PDF 导出为可选 <code>reportlab</code> 依赖。</li>
+  <li><strong>不做：</strong>不做法律意见、不做合同代写、不承诺胜诉；服务端不保存合同原文（请求即用即弃，不设云端账号）。</li>
+  <li><strong>数据边界：</strong>演示口令门禁为前端门禁；最近 5 份合同、修订历史与红笔批注只保存在用户浏览器 <code>localStorage</code>，退出登录即清空；错误上报只含消息与位置，不含合同正文。</li>
   <li><strong>合规：</strong>AI 生成内容常驻免责声明；日志对手机号、证件号、银行卡号做脱敏；API Key 仅通过环境变量注入，不进入前端与仓库。</li>
 </ul>
+<div class="note"><b>国赛版本（v3.0）主要更新：</b>新增纸质批注与合同修订两步，形成「审查 → 批注 → 改写 → 导出」闭环；AI 改写增加条款编号 / 金额 / 占位符 / 长度四类输出校验与一次自动重试，支持「换一版」；新增 15 类修订模板、批量改写、撤销 / 重做持久化、最近 5 份合同、服务端中文 PDF（水印、页码、修订说明）；前端懒加载将主包压到 95.6 KB（gzip 34.2 KB）；测试从 55 例增至 113 例（后端 82 + 前端 31）；已部署至腾讯云 CloudBase 云托管并提供公网在线演示。</div>
 
 <!-- ==================== 2 需求分析 ==================== -->
 <h1 class="chapter"><em>CHAPTER 02</em>需求分析</h1>
@@ -305,8 +312,8 @@
   <tr><td>可用性</td><td>大模型故障时服务不中断，核心功能可用</td><td>双引擎降级 + 前端明示当前模式</td></tr>
   <tr><td>可解释性</td><td>任何结论都可追溯到条款原文与法条原文</td><td>证据子串校验 + 相关度展示 + 命中关键词</td></tr>
   <tr><td>安全性</td><td>密钥不入前端与仓库；用户文本不落盘持久化</td><td>环境变量注入 + 无状态服务 + 日志脱敏</td></tr>
-  <tr><td>可移植性</td><td>后端零第三方依赖；模型厂商可替换</td><td>仅用 Python 标准库；OpenAI 兼容协议</td></tr>
-  <tr><td>可维护性</td><td>前端 TypeScript 严格模式无错；自动化测试覆盖核心链路</td><td><code>tsc --noEmit</code> + 55 个后端用例</td></tr>
+  <tr><td>可移植性</td><td>后端以标准库为主（PDF 为可选 reportlab）；模型厂商可替换</td><td>标准库 + 可选依赖；OpenAI 兼容协议</td></tr>
+  <tr><td>可维护性</td><td>前端 TypeScript 严格模式无错；自动化测试覆盖核心链路</td><td><code>tsc --noEmit</code> + 113 个自动化用例（后端 82 + 前端 31）</td></tr>
 </table>
 
 <h2>2.4 同类方案对比</h2>
@@ -443,25 +450,27 @@
   <tr><td>Vite 5</td><td>冷启动快、HMR 亚秒级、构建产物体积可控</td><td>Next.js 对纯前端应用过重，无 SSR 需求</td></tr>
   <tr><td>Tailwind CSS 3</td><td>风险色、间距、响应式断点收敛到设计令牌，避免样式散落</td><td>CSS-in-JS 增加运行时开销</td></tr>
   <tr><td>Zustand</td><td>单一会话状态树，API 极简，选择器订阅粒度细</td><td>Redux 样板代码多；Context 易引发全树重渲染</td></tr>
-  <tr><td>Python 标准库</td><td>零依赖、零安装、易于评审复现；后端只是 AI 接入层，不需要框架能力</td><td>FastAPI/Flask 引入依赖与版本约束</td></tr>
+  <tr><td>Python 标准库为主</td><td>PDF 导出为可选 reportlab，其余全部标准库、零安装，易于评审复现；后端只是 AI 接入层，不需要框架能力</td><td>FastAPI/Flask 引入依赖与版本约束</td></tr>
   <tr><td>SSE</td><td>单向流式推送，走原生 HTTP，无需握手与心跳，代理穿透好</td><td>WebSocket 双向能力用不上，复杂度更高</td></tr>
   <tr><td>BM25</td><td>法条库小、术语固定，BM25 精确且排序可解释</td><td>向量检索需嵌入模型与向量库，收益有限且不可解释</td></tr>
 </table>
 
 <h2>3.7 代码目录结构</h2>
 <pre>clauseguard/
-├── web/                        <i># 前端：React 18 + TypeScript + Vite</i>
-│   ├── src/components/         <i># 9 个业务组件 + 3 个右栏页签</i>
-│   ├── src/store/              <i># Zustand 状态：审查会话 / Toast</i>
-│   ├── src/lib/                <i># api.ts（SSE 解析）、types.ts</i>
+├── web/                        <i># 前端：React 18 + TypeScript + Vite + Tailwind</i>
+│   ├── src/components/         <i># 20 个组件：登录 / 录入 / 报告三栏 / 纸面 / 修订 / 步骤条…
+│   │                           <i>#   纸张 ContractPaper、修订 RevisionPanel 懒加载</i>
+│   ├── src/store/              <i># Zustand：审查会话、登录、Toast；历史/重做持久化</i>
+│   ├── src/lib/                <i># api、types、contractDoc（分页）、revision（模板）、print、telemetry</i>
 │   └── vite.config.ts          <i># /api 代理、手动分包</i>
-├── server/                     <i># 后端：Python 标准库，零第三方依赖</i>
+├── server/                     <i># 后端：Python 标准库（PDF 可选 reportlab）</i>
 │   ├── app.py  engine.py  retrieval.py  guards.py  tools.py  llm.py  mcp_server.py
-│   ├── data/                   <i># 法条库 22 条 / 3 份陷阱合同 / 示范文本</i>
-│   └── tests/                  <i># 55 个自动化用例 + 评测脚本</i>
-├── docs/                       <i># 技术文档、架构图、界面截图</i>
-├── scripts/                    <i># 一键推送脚本</i>
-├── Dockerfile  .env.example  README.md</pre>
+│   ├── revise.py               <i># AI 改写：校验、重试、缓存</i>
+│   ├── pdf_export.py           <i># 服务端 PDF：中文字体、水印、页码、修订说明</i>
+│   ├── data/                   <i># 法条库 22 条 / 4 份陷阱合同 / 示范文本</i>
+│   └── tests/                  <i># 82 个后端用例 + 评测脚本</i>
+├── docs/                       <i># 技术文档、作品介绍、架构图、2026 截图</i>
+├── Dockerfile  docker-compose.yml  render.yaml  .env.example  README.md</pre>
 
 <!-- ==================== 4 AI 技术方案 ==================== -->
 <h1 class="chapter"><em>CHAPTER 04</em>AI 技术方案</h1>
@@ -638,19 +647,51 @@ prior      = 0.15（同类别）/ 0.05（通用法条）/ 0（跨类别）</pre>
   <tr><td>温度控制</td><td>复核 0.1、协商函 0.5</td><td>判定稳定，文案自然</td></tr>
   <tr><td>结果可解释</td><td>返回相关度、命中词、证据原文</td><td>用户可自行核验，降低对「黑箱」的信任成本</td></tr>
   <tr><td>双引擎降级</td><td>超时 90 s、异常、JSON 非法均回退</td><td>可用性不依赖外部服务</td></tr>
-  <tr><td>零依赖部署</td><td>后端只用标准库</td><td>冷启动 &lt; 1 s，内存占用约 25 MB</td></tr>
+  <tr><td>标准库为主部署</td><td>后端只用 Python 标准库（PDF 可选 reportlab）</td><td>冷启动 &lt; 1 s，内存占用约 25 MB</td></tr>
 </table>
 <p>
   按单份合同约 3000 字计，一次完整审查（工具决策 + 复核）约消耗 5~8 k token。
   按当前主流模型价格估算，<strong>单份审查成本约 2~5 分钱</strong>，具备以 9.9 元单价做 C 端产品的空间。
+</p>
+<p>
+  <strong>改写阶段另做两项成本控制：</strong>① 模板优先——15 类常见风险直接用确定性模板替换，零模型调用；② 命中过改写的条款按 <code>SHA-1(scenario|clause)</code> 缓存 128 条，重复点击不重复计费；用户点「换一版」才带 <code>nocache</code> 绕过缓存。服务端把 <code>usage</code> 与 <code>elapsed_ms</code> 随结果返回，界面直接显示本次耗时与 token。
+</p>
+
+<h2>4.9 AI 改写护栏：生成侧的可校验闭环</h2>
+<p>
+  审查解决「看懂」，改写解决「改好」。与审查不同，改写要求模型输出一整段可直接替换的条款文本，风险点变成
+  <strong>少写金额、改掉条款编号、留下占位符、把条款改得过长或过短</strong>。本项目为生成侧建立了与审查侧同构的可校验闭环：
+</p>
+<table>
+  <tr><th style="width:30mm">检查 / 机制</th><th>规则</th><th style="width:42mm">失败处理</th></tr>
+  <tr><td>条款编号保留</td><td>原文中出现的「第X条」编号在改写后仍须存在</td><td>写入失败原因，进入重试</td></tr>
+  <tr><td>金额保留</td><td>原文匹配到的所有「N 元」金额必须原样出现</td><td>同上，避免模型擅自改数字</td></tr>
+  <tr><td>占位符拦截</td><td>禁止 <code>____</code> / <code>待填</code> / <code>TBD</code> 等占位符</td><td>重试；前端若仍收到占位符则<strong>不自动替换</strong>，提示补全</td></tr>
+  <tr><td>长度约束</td><td>改写长度 / 原文长度 ∈ [0.4, 2.5]</td><td>拦截整段重写或截断</td></tr>
+  <tr><td>自动重试一次</td><td>把失败清单与上一版 JSON 作为修正提示，仅重试一次</td><td>二次仍失败 → HTTP 422，附具体原因</td></tr>
+  <tr><td>缓存与「换一版」</td><td>成功结果缓存；<code>nocache: true</code> 跳过读缓存重新生成</td><td>前端展示耗时、token 与是否来自缓存</td></tr>
+</table>
+<pre><i># server/revise.py（节选）</i>
+problems = validate_revision(original, revised)      <i># 编号 / 金额 / 占位符 / 长度</i>
+<b>if</b> problems:
+    repair = build_messages(...) + [
+        {"role": "assistant", "content": json.dumps({"revised": revised, ...})},
+        {"role": "user", "content": "上一版未通过校验：" + "；".join(problems) + "……"},
+    ]
+    data = llm.chat_json(repair, temperature=0.1)     <i># 只重试一次</i>
+    <b>if</b> validate_revision(original, data["revised"]): <b>raise</b> ValueError(...)
+return {**result, "usage": usage, "elapsed_ms": elapsed}</pre>
+<p>
+  前端同样参与护栏：<code>hasPlaceholder()</code> 命中时不自动写入修订稿；「一键替换此条」无模板时默认走 AI，
+  有模板先走模板；AI 失败或无 Key 时引导手动编辑，不会把半成品塞进合同。
 </p>
 
 <!-- ==================== 5 核心功能实现 ==================== -->
 <h1 class="chapter"><em>CHAPTER 05</em>核心功能实现</h1>
 
 <figure>
-  <img src="images/hero.png" alt="主界面" />
-  <figcaption>主界面：左-合同原文热区 / 中-风险与法条 / 右-话术与工具，三栏由同一个 selected 状态驱动</figcaption>
+  <img src="images/2026/03-report.png" alt="风险报告三栏工作台" />
+  <figcaption>风险报告：左-合同原文热区 / 中-风险与法条 / 右-话术与工具，三栏由同一个 selected 状态驱动（2026-12 线上环境实拍）</figcaption>
 </figure>
 
 <h2>5.1 三栏联动与状态同步</h2>
@@ -722,8 +763,8 @@ self.sse("done", {"mode": "llm"})</pre>
     <figcaption>流式协商函</figcaption>
   </figure>
   <figure style="flex:1">
-    <img src="images/08-mobile.png" alt="移动端" />
-    <figcaption>移动端单栏切换</figcaption>
+    <img src="images/2026/10-mobile-revise.png" alt="移动端" />
+    <figcaption>移动端修订页（375px）</figcaption>
   </figure>
 </div>
 
@@ -761,40 +802,120 @@ self.sse("done", {"mode": "llm"})</pre>
   便于浏览器端直接调用与自动化测试。
 </p>
 
+
+<h2>5.8 纸面审阅与红笔批注</h2>
+<p>
+  报告页读出风险之后，用户手里往往还是一份要拿去和对方逐句谈的合同。本作品把合同重新排成 A4 纸面：宽 794 px、高 1123 px（96 dpi 的 A4），
+  <strong>页眉页脚绝对定位、正文内容高 1003 px</strong>。先在隐藏测量层中按字体与宽度渲染每个条款块、读出真实高度，
+  再用贪心分页把它们装进每一页——不是按固定字数硬切。风险条款在纸面左侧标红并带等级徽标，页眉显示合同标题与日期，页脚显示页码。
+</p>
+<ul>
+  <li><strong>红笔</strong>：每页叠一块按 <code>devicePixelRatio</code> 放大的 Canvas，支持红笔、橡皮、撤销、清除本页、浏览模式；笔迹坐标归一化保存，缩放和翻页后重绘。</li>
+  <li><strong>持久化</strong>：批注按 <code>clauseguard.ink.v1.&lt;文本短哈希&gt;</code> 存入 <code>localStorage</code>，刷新后仍在；合同改动则旧批注自动失配，不串到别的合同上。</li>
+  <li><strong>批注导出</strong>：把每页 Canvas 转成 PNG 叠回打印页；导出 HTML 与屏幕共用同一套坐标（绝对定位页眉、固定页高、合同开头不重复标题），并以「屏幕 / 导出逐块 <code>offsetTop</code> 一致」作为回归检查，修复过「批注相对文字上移」。</li>
+  <li><strong>批注 → 修订联动</strong>：在纸面上悬停风险块出现「去修订」，点击跳到修订页并自动选中该条；若先框选了文字，选区作为「来自纸面批注的选区」带进修订面板。</li>
+  <li><strong>移动端与可读性</strong>：375 px 下工具栏单行横滑（高度由 148 px 降到 52 px），纸面支持双指缩放（50%~160%），每页含读屏说明「本页有 N 笔手写批注」。</li>
+</ul>
+<figure>
+  <img src="images/2026/05-paper-annotated.png" alt="纸面批注" />
+  <figcaption>纸面审阅：A4 排版、风险条款标红，红笔圈画「第三条 租金及押金」；批注随合同一起导出</figcaption>
+</figure>
+
+<h2>5.9 合同修订：模板 + AI 双通道</h2>
+<p>
+  修订页把「读懂风险」推进到「改到能发出去」。左侧按条款列出风险等级与修改状态，右侧给出<strong>原文 → 建议</strong>对照，
+  下方是可直接编辑的条款文本框。核心设计是<strong>模板优先、AI 兜底、模型输出可校验</strong>：
+</p>
+<table>
+  <tr><th style="width:32mm">能力</th><th>实现</th></tr>
+  <tr><td>风险句级替换</td><td><code>planRevision()</code> 只替换风险句，保留条款标题、金额与其余内容；替换时一并吸收紧随其后的「视为 / 否则 / 不同意」结论句，避免新旧条款自相矛盾（单测覆盖）</td></tr>
+  <tr><td>15 类修订模板</td><td>覆盖押金退还、单方涨租、违约金、维修责任、转租、提前退租、竞业限制、培训贷分期等常见条款；有模板时点击「一键替换此条」直接替换</td></tr>
+  <tr><td>无模板默认 AI</td><td>同一个按钮：确认后只把<strong>这一条</strong>发送给模型，经 4.9 节校验后直接替换；无 Key 时明确提示手动编辑，不报空错</td></tr>
+  <tr><td>批量改写</td><td>「一键替换高风险」先跑模板，再对无模板高风险的条款逐条调用 AI，顶部显示进度（如 AI 改写 2/3）、可中途停止</td></tr>
+  <tr><td>可逆与持久化</td><td>撤销 / 重做各 5 步，快照（草稿 + 编辑记录）随会话写入 localStorage；刷新后仍可撤销；另有重置修改、恢复原文、用修订稿重新审查</td></tr>
+  <tr><td>正式导出</td><td>「下载正式合同 PDF」与「含修订说明 PDF」；导出失败自动回退到浏览器打印（隐藏 iframe，不依赖弹窗）</td></tr>
+</table>
+<figure>
+  <img src="images/2026/07-revise-replaced.png" alt="合同修订" />
+  <figcaption>合同修订：第三条押金条款已一键替换；顶部可见撤销 / 重做、批量改写与两种 PDF 导出</figcaption>
+</figure>
+<div class="fig-row">
+  <figure style="flex:1.25">
+    <img src="images/2026/12-ai-rewrite.png" alt="AI 改写建议" />
+    <figcaption>无模板条款：AI 生成对照后直接替换（带耗时与 token）</figcaption>
+  </figure>
+  <figure style="flex:1">
+    <img src="images/2026/11-pdf-preview.png" alt="服务端生成的正式 PDF" />
+    <figcaption>服务端正式 PDF：嵌入中文字体、页码与淡色水印</figcaption>
+  </figure>
+</div>
+
+<h2>5.10 服务端 PDF、多合同与前端工程化</h2>
+<p>
+  <strong>服务端 PDF（reportlab）</strong>：<code>/api/export/pdf</code> 接收正文、标题与可选修订说明。字体按 Linux Noto / 文泉驿、Windows SimSun / 微软雅黑、macOS Songti 的顺序探测，
+  最后回退到 PDF 内置 CID 字体；A4 版式含标题、合同编号 / 签订地点、条款正文、水印与「第 X 页 / 共 Y 页」，
+  签章块用 <code>KeepTogether</code> 防止被分页拆散；「含修订说明」会追加一页，列出修改条款的原文与修订后。
+  reportlab 是<strong>可选依赖</strong>：未安装时接口返回 501，前端自动回退到浏览器打印，不影响本地零依赖启动。Docker 镜像预装文泉驿字体与 reportlab，
+  腾讯云 CloudBase 云托管线上已验证 PDF 下载（2 页正文，含替换后的条款）。
+</p>
+<p>
+  <strong>多合同与本地持久化</strong>：浏览器本机保留最近 5 份合同（标题、原文、修订稿、编辑记录、上次结论与高风险数），可一键载入重审；
+  整份会话（报告 + 修订 + 历史）写入 localStorage，总长超过 1.2 MB 时<strong>降级为只保存正文与修订稿</strong>并提示重新审查，而不是静默丢弃；
+  「退出登录」会清空会话、最近合同、红笔批注等全部 <code>clauseguard.*</code> 数据。
+</p>
+<p>
+  <strong>前端性能与工程化</strong>：React 18 + TypeScript 严格模式；纸质合同、修订面板均以 <code>React.lazy</code> 按需加载，首屏主包 95.6 KB（gzip 34.2 KB）；
+  PDF.js / mammoth 只在导入 PDF / Word 时加载；<code>contractDoc.ts</code> 负责分页、<code>revision.ts</code> 负责模板与差异、<code>print.ts</code> 统一隐藏 iframe 打印。
+  构建优化还配合手动 vendor 分包（React 133.9 KB）与 hash 长缓存。
+</p>
+<p>
+  <strong>可观测性</strong>：所有响应带 <code>X-Request-Id</code>，日志按请求 ID 输出；前端 <code>window.onerror</code> / 未处理 Promise / ErrorBoundary 经 <code>reportError()</code> 上报到
+  <code>/api/client_error</code>（仅消息与页面位置、每分钟同类错误一次、不含合同正文）；服务端做限流、脱敏与长度截断。
+</p>
+
 <!-- ==================== 6 测试与部署 ==================== -->
 <h1 class="chapter"><em>CHAPTER 06</em>测试与部署</h1>
 
 <h2>6.1 测试策略</h2>
 <p>
-  后端是纯函数式的流水线，天然适合单元测试；接口层用真实端口启动一个 <code>ThreadingHTTPServer</code>，
-  覆盖 JSON / SSE / MCP 三条链路。测试全部<strong>强制规则模式</strong>（启动时清除 API Key 环境变量），
-  因此不需要网络、不消耗任何 API 额度，可随时在 CI 中运行。
+  测试分两层并全部可在无网络、无 API 额度的情况下运行：后端是纯函数式的流水线，单元 / 接口测试用真实端口启动一个 <code>ThreadingHTTPServer</code>，
+  覆盖 JSON / SSE / MCP / PDF / 错误上报；模型调用一律强制规则模式或 mock 上游（校验重试、缓存等用 mock 断言调用次数）。
+  前端用 Vitest 覆盖可纯化的逻辑（修订计划、分页、文件导入、会话状态机），<code>tsc --noEmit</code> + <code>vite build</code> 作类型与产物门禁。
+  另有公网端到端冒烟：无头浏览器从线上默认域名完成登录 → 示例审查 → 纸面 → 改写到 PDF。
 </p>
 
 <h2>6.2 自动化用例分布</h2>
 <table>
-  <tr><th style="width:34mm">测试文件</th><th class="num" style="width:16mm">用例数</th><th>覆盖内容</th></tr>
-  <tr><td><code>test_retrieval.py</code></td><td class="num">7</td><td>中文二元组切分、押金/违约金召回、无关文本零召回、类别先验、阈值过滤</td></tr>
-  <tr><td><code>test_guards.py</code></td><td class="num">13</td><td>中英注入检测、PII 脱敏、引用白名单与去重、证据子串、条号转换与校验、合同条款序号不误判</td></tr>
+  <tr><th style="width:44mm">测试文件</th><th class="num" style="width:14mm">用例数</th><th>覆盖内容</th></tr>
+  <tr><td><code>server/tests/test_retrieval.py</code></td><td class="num">7</td><td>中文二元组切分、押金 / 违约金召回、无关文本零召回、类别先验、阈值过滤</td></tr>
+  <tr><td><code>test_guards.py</code></td><td class="num">13</td><td>中英注入检测、PII 脱敏、引用白名单去重、证据子串、条号转换与校验、合同内部条号不误判</td></tr>
   <tr><td><code>test_tools.py</code></td><td class="num">9</td><td>违约金核算与边界、法条检索工具、示范文本 diff、注册表 Schema、未知工具</td></tr>
-  <tr><td><code>test_engine.py</code></td><td class="num">14</td><td>条款切分（有条号/无条号）、类型识别、三份样本核心风险命中、每条结论均绑定法条、事件发射、注入标记、数值校验、协商函</td></tr>
-  <tr><td><code>test_api.py</code></td><td class="num">12</td><td>健康检查、示例接口、审查 JSON 与错误码、SSE 事件序列、工具清单与调用、MCP JSON-RPC、协商函降级、404</td></tr>
-  <tr><td colspan="2"><strong>合计</strong></td><td><strong>55 个用例，全部通过（约 0.64 s）</strong></td></tr>
+  <tr><td><code>test_engine.py</code></td><td class="num">21</td><td>条款切分、类型识别、四类样本核心风险命中、法条绑定、事件发射、注入标记、数值校验、协商函</td></tr>
+  <tr><td><code>test_api.py</code></td><td class="num">21</td><td>健康检查、示例接口、JSON / SSE 审查、工具、MCP、静态资源、限流、PDF 导出、client_error</td></tr>
+  <tr><td><code>test_revise.py</code></td><td class="num">8</td><td>改写校验（缺条款号 / 改金额 / 占位符 / 长度异常）、失败自动重试一次、二次失败抛错、缓存与 nocache</td></tr>
+  <tr><td><code>test_pdf.py</code></td><td class="num">3</td><td>分块标题 / 前置段、无 reportlab 时跳过、正式 PDF 与附修订说明 PDF 生成</td></tr>
+  <tr><td colspan="2"><strong>后端合计</strong></td><td><strong>82 个用例，全部通过（约 1 秒）</strong></td></tr>
+  <tr><td><code>web/src/store/reviewStore.test.ts</code></td><td class="num">10</td><td>撤销 / 重做、最近合同摘要、降级会话、退出清除本机数据、状态快照</td></tr>
+  <tr><td><code>web/src/lib/revision.test.ts</code></td><td class="num">10</td><td>15 类模板匹配、只替换风险句、金额保留、吸收「视为违约」结论句、占位符</td></tr>
+  <tr><td><code>contractDoc.test.ts</code></td><td class="num">6</td><td>合同分块、超长块拆分、分页、标题识别、短哈希</td></tr>
+  <tr><td><code>importFile.test.ts</code></td><td class="num">5</td><td>文件导入：文本 / Markdown / 类型判定 / 编码 / 大小保护</td></tr>
+  <tr><td colspan="2"><strong>前端合计</strong></td><td><strong>31 个用例，全部通过（约 1.6 秒）</strong></td></tr>
 </table>
 <p>
-  前端侧用 <code>tsc --noEmit</code> 做类型门禁，<code>vite build</code> 做产物构建校验；
-  关键交互（流式渲染、三栏联动、协商函）通过浏览器自动化做了端到端验证。
+  两组合计 <strong>113 个自动化用例</strong>；GitHub Actions 每次 push / PR 都跑后端 unittest、前端 Vitest、类型检查与构建。
+  模型效果评测与公网 E2E 属可选验证，不依赖在 CI 中消耗 API 额度。
 </p>
 
 <h2>6.3 效果评估与实测数据</h2>
-<p>内置三份陷阱合同作为回归基线，规则模式下的实测结果：</p>
+<p>内置四份陷阱合同作为回归基线，规则模式（无 Key）下的实测结果（2026-12-20 在线上环境调用 <code>/api/review</code> 采集）：</p>
 <table>
-  <tr><th>样例</th><th class="num">条款</th><th class="num">检出</th><th class="num">高风险</th><th class="num">风险值</th><th>关键命中</th></tr>
-  <tr><td>房屋租赁</td><td class="num">11</td><td class="num">8</td><td class="num">5</td><td class="num">21</td><td>押金视情况退还、单方涨租、6 个月租金违约金、维修费全包、阴阳合同、异地仲裁、空白条款</td></tr>
-  <tr><td>实习协议</td><td class="num">8</td><td class="num">5</td><td class="num">4</td><td class="num">14</td><td>实习无薪、工伤免责、扣押证件、试用期过长</td></tr>
-  <tr><td>培训贷协议</td><td class="num">7</td><td class="num">5</td><td class="num">4</td><td class="num">13</td><td>学费实为贷款、包就业承诺、退课不退费、格式条款未提示</td></tr>
+  <tr><th>样例</th><th class="num">条款</th><th class="num">检出</th><th class="num">高风险</th><th class="num">中风险</th><th>关键命中</th></tr>
+  <tr><td>房屋租赁</td><td class="num">11</td><td class="num">8</td><td class="num">4</td><td class="num">4</td><td>押金视情况退还、单方涨租、6 个月租金违约金、维修费全包、阴阳合同、异地仲裁、空白条款</td></tr>
+  <tr><td>实习协议</td><td class="num">8</td><td class="num">5</td><td class="num">4</td><td class="num">1</td><td>实习无薪、工伤免责、扣押证件、试用期过长</td></tr>
+  <tr><td>培训贷协议</td><td class="num">7</td><td class="num">5</td><td class="num">3</td><td class="num">2</td><td>学费实为贷款、包就业承诺、退课不退费、格式条款未提示</td></tr>
+  <tr><td>三方就业协议</td><td class="num">9</td><td class="num">5</td><td class="num">2</td><td class="num">3</td><td>违约金过高、口头承诺薪资、档案与报到证条款脱节</td></tr>
 </table>
-<p>接入 DeepSeek 后的复核质量（同一批样本，多次运行取区间）：</p>
+<p>省赛版本（v2.0）接入 DeepSeek 后的复核记录（同一批样本，多次运行取区间；供参考）：</p>
 <table>
   <tr><th>样例</th><th class="num">LLM 确认</th><th class="num">排除误报</th><th class="num">校验拦截</th><th class="num">条号回退</th><th class="num">端到端耗时</th></tr>
   <tr><td>房屋租赁</td><td class="num">7 ~ 8 / 8</td><td class="num">0</td><td class="num">0 ~ 1</td><td class="num">0</td><td class="num">9.4 ~ 9.9 s</td></tr>
@@ -802,7 +923,7 @@ self.sse("done", {"mode": "llm"})</pre>
   <tr><td>培训贷协议</td><td class="num">5 / 5</td><td class="num">0</td><td class="num">0</td><td class="num">0</td><td class="num">7.9 ~ 8.5 s</td></tr>
 </table>
 <div class="ok">
-  <b>结论：</b>规则模式 1 ms 内给出完整报告，大模型模式平均约 8.8 s 完成复核与改写；
+  <b>结论：</b>规则模式约 1 ms 给出完整报告（线上实测 1~2 ms），省赛阶段大模型模式平均约 8.8 s 完成复核与改写；
   三份样本的高风险条款全部命中，且每条结论都绑定了可核验的法条与原文证据。
 </div>
 <div class="note">
@@ -823,9 +944,11 @@ self.sse("done", {"mode": "llm"})</pre>
   <tr><td>规则模式审查</td><td>约 1 ms（三份样本平均）</td></tr>
   <tr><td>大模型模式审查</td><td>7.5 ~ 9.9 s（含工具决策 + 复核两次调用）</td></tr>
   <tr><td>首个内容帧</td><td>&lt; 0.3 s（<code>clauses</code> 事件）</td></tr>
-  <tr><td>前端产物</td><td>JS 190 kB（gzip 61 kB）+ CSS 25 kB（gzip 5.5 kB）</td></tr>
-  <tr><td>后端内存</td><td>约 25 MB</td></tr>
-  <tr><td>接口测试</td><td>55 个用例 0.64 s 跑完</td></tr>
+  <tr><td>前端产物</td><td>首屏主包 95.6 KB（gzip 34.2 KB）+ React vendor 133.9 KB（gzip 43.1 KB）+ 图标 26.8 KB；纸张 13.1 KB、修订 22.4 KB 懒加载</td></tr>
+  <tr><td>按需加载</td><td>PDF 解析（pdfjs-dist 349 KB）只在导入 PDF 时加载；DOCX 解析（mammoth）同理</td></tr>
+  <tr><td>后端内存</td><td>约 25 MB（省赛本机实测）</td></tr>
+  <tr><td>自动化测试</td><td>后端 82 用例约 1 秒；前端 31 用例约 1.6 秒；公网冒烟 0 console error</td></tr>
+  <tr><td>公网在线</td><td>CloudBase 云托管 · 上海 · 0.25 核 / 0.5 GB · 最小实例 1（无冷启动）· 端口 8000</td></tr>
 </table>
 
 <h2>6.5 部署方案</h2>
@@ -833,18 +956,23 @@ self.sse("done", {"mode": "llm"})</pre>
   <tr><th style="width:26mm">方案</th><th>命令</th><th>适用场景</th></tr>
   <tr><td>单进程</td><td><code>npm --prefix web run build &amp;&amp; python server/app.py</code></td><td>本地演示、评审复现</td></tr>
   <tr><td>开发模式</td><td>两个终端：<code>python server/app.py</code> + <code>npm --prefix web run dev</code></td><td>前端迭代，Vite HMR + <code>/api</code> 代理</td></tr>
-  <tr><td>容器</td><td><code>docker build -t clauseguard . &amp;&amp; docker run -p 8000:8000 --env-file .env clauseguard</code></td><td>公网演示，多阶段构建，镜像只含运行时</td></tr>
+  <tr><td>容器</td><td><code>docker build -t clauseguard . &amp;&amp; docker run -p 8000:8000 --env-file .env clauseguard</code></td><td>多阶段构建，镜像只含运行时与中文字体</td></tr>
+  <tr><td>Compose / VPS</td><td><code>docker compose up -d --build</code>（仓库自带 compose + 可选 Caddyfile）</td><td>自有云服务器，Caddy 自动 HTTPS</td></tr>
+  <tr><td>云托管（线上）</td><td>腾讯云 CloudBase 云托管服务 <code>clauseguard</code>，Git 构建或 <code>tcb cloudrun deploy</code></td><td><strong>https://clauseguard-369206-11-1526032380.sh.run.tcloudbase.com/</strong></td></tr>
 </table>
 <p>
   生产部署只需三个环境变量（<code>CLAUSEGUARD_API_KEY</code>、<code>CLAUSEGUARD_VISION_API_KEY</code>、<code>PORT</code>），
   且全部通过环境变量注入；仓库中只有 <code>.env.example</code>，真实密钥永不入库。
-  容器内置健康检查 <code>/api/health</code>，可直接对接云托管或 K8s 探针。
+  容器内置健康检查 <code>/api/health</code>，可直接对接云托管或 K8s 探针。公网环境默认<strong>规则模式（未配置模型 Key）</strong>，访问 <code>/api/health</code> 返回
+  <code>{"ok":true,"engine":"rule"}</code>；配置环境变量即可启用 AI 复核、改写与拍照转录。CloudBase 服务为 0.25 核 / 0.5 GB、最小实例 1、最大 5，位于上海；
+  依赖 CloudBase 官方 MCP 绑定环境（<code>clauseguard-d3gmyjs3r40de63d4</code>）后，可用 <code>mcp__cloudbase__queryCloudRun</code> 查询与重新部署。
 </p>
+<div class="note"><b>关于默认域名：</b>腾讯云文档将 <code>*.run.tcloudbase.com</code> 默认域名定位为开发测试入口（可能有访问提示页 / 频率限制），长期正式使用需绑定已完成 ICP 备案的自定义域名；当前先用默认域名完成国赛在线演示，已验证登录、示例审查、模板替换、PDF 下载与纸面渲染。</div>
 
 <h2>6.6 持续集成</h2>
 <pre>push / pull_request
- ├─ job: backend    python -m unittest discover -s tests -t .    <i># 55 用例</i>
- └─ job: frontend   npm ci → npm run build（tsc --noEmit + vite build）→ 上传 dist</pre>
+ ├─ job: backend    pip install reportlab==4.2.5 → python -m unittest discover -s tests -t .   <i># 82 用例</i>
+ └─ job: frontend   npm ci → npm run test（31 用例）→ npm run build（tsc --noEmit + vite build）→ 上传 dist</pre>
 <p>两个 job 相互独立，任何一个失败都会阻止合并，保证主分支始终可运行。</p>
 
 <!-- ==================== 7 创新点 ==================== -->
@@ -877,6 +1005,13 @@ self.sse("done", {"mode": "llm"})</pre>
   没有模型也能产出「规划 → 调用工具 → 观察结果」的完整轨迹，既保证评审可复现，也让 Agent 的编排逻辑与模型解耦。
 </p>
 
+<h3>⑤ 生成侧的「可校验改写」闭环</h3>
+<p>
+  多数 AI 改写只保证「通顺」，不保证「没改错」。本作品把审查侧的可验证思路迁移到生成侧：模板优先保证确定性，
+  AI 输出必须通过条款编号、金额、占位符、长度四类校验，失败带原因自动重试一次，仍失败返回 422 而非写入合同；
+  占位符由前端二次拦截，「换一版」绕过缓存，并随结果展示真实耗时与 token 用量。这把 AI 改写从「抽卡」变成可回归的工程能力。
+</p>
+
 <h2>7.2 应用创新点</h2>
 <h3>① 「条款—依据—话术」三栏联动</h3>
 <p>
@@ -896,6 +1031,13 @@ self.sse("done", {"mode": "llm"})</pre>
   保证进入审查流水线的是原文而不是模型的「善意改写」。
 </p>
 
+<h3>④ 从「审查报告」到「能发出去的修订稿」</h3>
+<p>
+  作品把分散的 AI 能力串成一条完整工作流：录入 → 风险报告 → 纸质批注 → 合同修订 → 正式 PDF。
+  用户可以在纸面上圈画、一键替换风险句（无模板自动用 AI）、批量改写、撤销 / 重做、用修订稿重新审查，最后下载带统一页码、水印与修订说明的 A4 合同——
+  不只告诉你「哪里有问题」，而是交付一份可以真正发给对方的文件。
+</p>
+
 <h2>7.3 与同类方案的差异</h2>
 <table>
   <tr><th style="width:34mm">维度</th><th>通用 AI 聊天</th><th>模板站</th><th>契约哨兵</th></tr>
@@ -905,6 +1047,7 @@ self.sse("done", {"mode": "llm"})</pre>
   <tr><td>纸质合同</td><td>不支持</td><td>不支持</td><td>拍照转录后进入同一流水线</td></tr>
   <tr><td>过程透明</td><td>黑箱</td><td>—</td><td>8 步工作流 + 工具轨迹 + 耗时</td></tr>
   <tr><td>可用性保障</td><td>依赖服务</td><td>—</td><td>双引擎降级，离线可用</td></tr>
+  <tr><td>修订与导出</td><td>只能给建议</td><td>空白模板</td><td>模板 + AI 改写、批量、撤销重做、正式 PDF</td></tr>
 </table>
 
 <!-- ==================== 8 总结与展望 ==================== -->
@@ -912,9 +1055,10 @@ self.sse("done", {"mode": "llm"})</pre>
 
 <h2>8.1 完成度自评</h2>
 <p>
-  作品完成了从「输入合同」到「拿到可发送的沟通文本」的完整闭环：四类场景覆盖、条款级风险识别、法条溯源、
-  话术与协商函生成、示范文本对照、违约金计算、拍照与语音输入、过程可视化、双引擎降级、55 个自动化用例与容器化部署。
-  前端使用 React 18 + TypeScript 严格模式重构，三栏联动与 SSE 流式渲染均已落地。
+  作品完成了从「录入合同」到「拿到能发出去的修订稿」的完整闭环：四类学生高频合同、条款级风险识别、法条溯源、
+  话术与协商函、示范文本对照、违约金计算、拍照与语音输入、Agent 过程可视、双引擎降级；
+  国赛版进一步交付纸质红笔批注、模板 + AI 双通道改写、批量改写、撤销 / 重做持久化、最近 5 份合同、服务端正式 PDF（水印 / 页码 / 修订说明）与移动端适配。
+  工程上通过 113 个自动化用例（后端 82 + 前端 31）、GitHub Actions、Docker 与腾讯云 CloudBase 公网部署验证。
 </p>
 
 <h2>8.2 现存不足</h2>
@@ -922,17 +1066,21 @@ self.sse("done", {"mode": "llm"})</pre>
   <li><strong>法条库规模有限：</strong>22 条精选法条覆盖高频陷阱，但对长尾条款（如涉外租赁、特殊行业实习）覆盖不足。</li>
   <li><strong>评测集偏小：</strong>目前以三份人工构造的陷阱合同为回归基线，尚缺真实合同的规模化标注。</li>
   <li><strong>条款切分依赖「第X条」结构：</strong>无条号的合同会退化为按段落切分，长段落可能混入多个风险点。</li>
-  <li><strong>模型延迟：</strong>接入大模型后单份合同约 8~10 秒，虽已用流式缓解，但仍受上游网络与模型负载影响。</li>
+  <li><strong>模型延迟：</strong>接入大模型后单份合同约 8~10 秒，虽已用流式缓解，但仍受上游网络与模型负载影响；AI 改写为逐条调用，长合同批量改写耗时随条数增长。</li>
+  <li><strong>公网安全：</strong>演示口令门禁为前端门禁，<code>/api/review</code>、<code>/api/revise</code> 等接口尚无服务端鉴权；当前线上未配置模型 Key 以控制风险，生产化需补访问口令 / 限流与配额。云托管默认域名仅建议开发测试，正式域名需 ICP 备案。</li>
+  <li><strong>批注与导出：</strong>红笔批注保存在本机浏览器，不跨设备同步；批注版导出依赖浏览器打印对话框，尚未把红笔合成为服务端 PDF。</li>
+  <li><strong>改写校验的边界：</strong>条款编号 / 金额 / 占位符 / 长度校验能拦住结构错误，但不能保证改写在法律上最优，最终仍需用户确认。</li>
 </ul>
 
 <h2>8.3 后续规划</h2>
-<table>
+  <table>
   <tr><th style="width:26mm">方向</th><th>具体计划</th></tr>
-  <tr><td>法条库扩充</td><td>按场景持续补充地方法规与部门规章，建立「法条版本 + 生效日期」字段，支持时效性校验</td></tr>
-  <tr><td>检索升级</td><td>引入「BM25 + 向量」混合检索，并用标注数据评估召回率，保持排序可解释</td></tr>
+  <tr><td>安全与账号</td><td>服务端访问口令 / 登录态、按用户配额与并发限制；可选账号体系让最近合同与修订记录跨设备同步</td></tr>
+  <tr><td>正式域名</td><td>购置域名并完成 ICP 备案，绑定 CloudBase 云托管自定义域名，摆脱默认域名的测试限制</td></tr>
+  <tr><td>法条库与检索</td><td>补充地方性法规与部门规章、法条生效日期；引入「BM25 + 向量」混合检索并用标注数据评估召回率</td></tr>
   <tr><td>评测体系</td><td>构建 100+ 真实合同标注集，定义 precision / recall 与「法条正确率」指标，形成可持续回归</td></tr>
-  <tr><td>场景扩展</td><td>劳动合同、网贷协议、二手交易、房屋买卖定金协议</td></tr>
-  <tr><td>能力扩展</td><td>合同修改建议的「可直接替换条款」生成、多方协商记录、与高校就业指导中心对接的批量审查</td></tr>
+  <tr><td>导出与批注</td><td>把红笔批注栅格化后合成为服务端 PDF；支持修订版本对比、修订说明模板</td></tr>
+  <tr><td>场景与能力</td><td>劳动合同、网贷协议、二手交易；与高校就业指导中心对接的批量审查、多方协商记录</td></tr>
 </table>
 
 <div class="note">
@@ -957,6 +1105,9 @@ self.sse("done", {"mode": "llm"})</pre>
   <tr><td><code>/api/tools/{name}</code></td><td>POST</td><td>直接调用工具</td></tr>
   <tr><td><code>/api/mcp</code></td><td>POST</td><td>MCP JSON-RPC 2.0 over HTTP</td></tr>
   <tr><td><code>mcp_server.py</code></td><td>stdio</td><td>MCP Server：<code>initialize / tools/list / tools/call / ping</code></td></tr>
+  <tr><td><code>/api/revise</code></td><td>POST</td><td>单条条款 AI 改写：入参 <code>text / scenario / advice / category_name / nocache</code>；返回 <code>revised / note / usage / elapsed_ms / cached</code>；校验两次失败返回 422；无 Key 返回 503</td></tr>
+  <tr><td><code>/api/export/pdf</code></td><td>POST</td><td>服务端正式 PDF：入参 <code>text / title / notes[]</code>；成功返回 <code>application/pdf</code>，未安装 reportlab 返回 501</td></tr>
+  <tr><td><code>/api/client_error</code></td><td>POST</td><td>前端错误上报（message / context / url），脱敏、限流后写日志，不收合同正文</td></tr>
 </table>
 
 <h2>B. 环境变量与依赖清单</h2>
@@ -972,8 +1123,9 @@ self.sse("done", {"mode": "llm"})</pre>
 </table>
 <p><strong>依赖清单：</strong></p>
 <ul>
-  <li><strong>后端：</strong>无第三方依赖，Python 3.10+ 标准库即可运行（<code>http.server</code> / <code>urllib</code> / <code>json</code> / <code>re</code> / <code>difflib</code>）。</li>
-  <li><strong>前端：</strong><code>react</code> 18.3、<code>react-dom</code> 18.3、<code>zustand</code> 5、<code>clsx</code> 2、<code>lucide-react</code> 0.469；构建期 <code>vite</code> 5、<code>typescript</code> 5.7、<code>tailwindcss</code> 3.4、<code>postcss</code>、<code>autoprefixer</code>。完整版本见 <code>web/package.json</code> 与 <code>package-lock.json</code>。</li>
+  <li><strong>后端：</strong>Python 3.10+ 标准库即可运行（<code>http.server</code> / <code>urllib</code> / <code>json</code> / <code>re</code> / <code>difflib</code> / <code>threading</code>）；PDF 导出为可选依赖 <code>reportlab==4.2.5</code>（Dockerfile 与 CI 已内置，另有文泉驿中文字体 <code>fonts-wqy-zenhei</code>），缺失时自动回退浏览器打印。</li>
+  <li><strong>前端：</strong><code>react</code> 18.3、<code>react-dom</code> 18.3、<code>zustand</code> 5、<code>clsx</code> 2、<code>lucide-react</code> 0.469、<code>mammoth</code> 1.8（DOCX 导入）、<code>pdfjs-dist</code> 4.8（PDF 导入）；构建 / 测试：<code>vite</code> 5.4、<code>typescript</code> 5.7、<code>tailwindcss</code> 3.4、<code>vitest</code> 2.1。完整版本见 <code>web/package.json</code> 与 <code>package-lock.json</code>。</li>
+  <li><strong>部署：</strong>Docker 多阶段构建（Node 20 构建前端 → python:3.12-slim 运行时）；腾讯云 CloudBase 云托管（上海，个人版）在线运行；仓库提供 <code>docker-compose.yml</code>、<code>deploy/Caddyfile</code>、<code>render.yaml</code>。</li>
 </ul>
 
 <h2>C. 法条与规范来源</h2>
@@ -989,7 +1141,7 @@ self.sse("done", {"mode": "llm"})</pre>
 </ul>
 
 <p style="margin-top:18pt;font-size:9pt;color:#7b87a3;text-align:center">
-  契约哨兵 ClauseGuard · 技术文档 v2.0 · 广西师范大学 · 刘建宇、欧宗成
+  契约哨兵 ClauseGuard · 技术文档 v3.0（国赛）· 广西师范大学 · 刘建宇、欧宗成
 </p>
 </body>
 </html>

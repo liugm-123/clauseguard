@@ -5,7 +5,8 @@
 [![CI](https://github.com/liugm-123/clauseguard/actions/workflows/ci.yml/badge.svg)](./.github/workflows/ci.yml)
 [![Frontend](https://img.shields.io/badge/frontend-React%2018%20%2B%20TypeScript%20%2B%20Vite-5b8cff)](./web)
 [![Backend](https://img.shields.io/badge/backend-Python%203.10%2B%20%E9%9B%B6%E4%BE%9D%E8%B5%96-4ecb8f)](./server)
-[![Tests](https://img.shields.io/badge/tests-55%20passed-4ecb8f)](./server/tests)
+[![Tests](https://img.shields.io/badge/tests-113%20passed-4ecb8f)](./server/tests)
+[![Online](https://img.shields.io/badge/online-ClauseGuard%20%C2%B7%20CloudBase-2b5cff)](https://clauseguard-369206-11-1526032380.sh.run.tcloudbase.com/)
 [![License](https://img.shields.io/badge/license-MIT-informational)](./LICENSE)
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/liugm-123/clauseguard)
 
@@ -105,7 +106,7 @@ flowchart LR
 | React 18 + TypeScript + Vite | 三栏强联动、状态多而共享，用组件化 + 类型系统保证可维护性；Vite 冷启动 < 1s，HMR 提升迭代效率 |
 | Zustand | 只有一个审查会话状态树，比 Redux 轻量，比 Context 少重渲染 |
 | Tailwind CSS | 风险色 / 间距 / 响应式统一在 token 层，避免样式散落 |
-| Python 标准库后端 | 后端只是 AI 接入层，零依赖意味着 `python app.py` 即可跑，评审与部署零门槛；也避免 Node 常驻内存。服务端 PDF 导出为可选依赖 `reportlab`，缺失时自动回退浏览器打印 |
+| Python 标准库后端 | 后端只是 AI 接入层，标准库即可跑（`python server/app.py`），评审与部署零门槛；也避免 Node 常驻内存。服务端 PDF 导出为可选依赖 `reportlab`，缺失时自动回退浏览器打印 |
 | BM25 而非向量检索 | 法条库 22 条、领域固定，向量模型的语义泛化收益有限却引入噪声；BM25 中文二元组对法律术语召回稳定，且排序可解释（可展示命中词与得分） |
 | SSE 而非 WebSocket | 审查是单向流式推送，SSE 走 HTTP、无需额外协议握手，天然支持断线重连与代理穿透 |
 
@@ -330,7 +331,7 @@ clauseguard/
 │   ├── tools.py                # 工具注册表（Agent 与 MCP 共用）
 │   ├── mcp_server.py           # MCP Server（stdio / JSON-RPC 2.0）
 │   ├── data/                   # 法条库、示例合同、示范文本
-│   └── tests/                  # 55 个单元与接口测试
+│   └── tests/                  # 82 个后端用例 + 评测脚本（另有 31 个前端 Vitest 用例）
 ├── docs/                       # 技术文档（PDF/HTML）、答辩材料、截图、部署说明
 ├── scripts/                    # 一键推送 GitHub 等运维脚本
 ├── Dockerfile                  # 两阶段构建：node 构建前端 → python 托管
@@ -356,8 +357,11 @@ clauseguard/
 
 ## 十一、文档与演示
 
-- 技术文档（PDF，≤30 页）：[`docs/技术文档.pdf`](docs/技术文档.pdf)
-- 演示视频（MP4，5~8 分钟，1080p）：见赛事提交材料
+- 技术文档（PDF，**30 页**，国赛 v3.0）：[`docs/技术文档.pdf`](docs/技术文档.pdf)　｜　源文件：[`docs/技术文档.html`](docs/技术文档.html)
+- 作品介绍文档（PDF，16 页，国赛 v3.0）：[`docs/作品介绍文档.pdf`](docs/作品介绍文档.pdf)　｜　源文件：[`docs/作品介绍文档.html`](docs/作品介绍文档.html)
+- 国赛提交材料说明与检查清单：[`docs/国赛提交材料说明.md`](docs/国赛提交材料说明.md)
+- 演示视频（MP4，5~8 分钟，1080p）：待按 [`docs/演示视频脚本.md`](docs/演示视频脚本.md) 录制
+- 国赛材料打包副本：[`比赛材料/`](比赛材料/)（含两份 PDF、提交说明、视频脚本与 zip）
 - 在线演示（CloudBase 云托管 · 上海）：<https://clauseguard-369206-11-1526032380.sh.run.tcloudbase.com>
   - 当前为**默认域名**（规则审查模式，未配置模型 Key）；腾讯云文档将该类域名定位为开发测试入口，可能出现访问提示页或频率限制，正式提交建议绑定已备案的自定义域名。
   - 环境 `clauseguard-d3gmyjs3r40de63d4`（个人版，到期 2027-01-20）；接入与重新部署见 [`docs/CloudBase接入.md`](docs/CloudBase接入.md)
